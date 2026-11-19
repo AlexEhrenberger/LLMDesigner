@@ -37,7 +37,11 @@ final class DataValueDisplay {
         if view.window?.firstResponder === view || !Self.hasFields(text) {
             raw = nil
             pieces = []
-            if view.string != text { view.string = text }
+            if view.string != text {
+                // Text from outside: the typing steps' ranges don't fit it.
+                view.removeUndoActions()
+                view.string = text
+            }
         } else {
             raw = text
             show()
@@ -79,6 +83,9 @@ final class DataValueDisplay {
         }
         if last < raw.endIndex { append(String(raw[last...]), base, raw: last..<raw.endIndex) }
         pieces = mapping
+        // The values are a different text from the one typed: ⌘Z must not apply the typing ranges to them, nor
+        // hand the values to the binding in place of the fields.
+        view.removeUndoActions()
         storage.setAttributedString(result)
         view.needsDisplay = true
         onSwap?()

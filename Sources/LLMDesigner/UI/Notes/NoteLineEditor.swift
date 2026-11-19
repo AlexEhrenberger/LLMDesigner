@@ -266,6 +266,12 @@ final class NoteLineTextView: NSTextView {
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        // The window's undo stack doesn't keep this view: its typing goes with it (a page changed, a to-do removed).
+        removeUndoActionsIfLeaving(for: newWindow)
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         takeFocusIfPending()

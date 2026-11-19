@@ -199,6 +199,12 @@ final class StoryTextView: NSTextView {
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        // The window's undo stack doesn't keep this view: its typing goes with it (a page changed, an element closed).
+        removeUndoActionsIfLeaving(for: newWindow)
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard focusOnAppear, let window else { return }

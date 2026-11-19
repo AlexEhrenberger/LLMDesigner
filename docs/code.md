@@ -143,6 +143,7 @@ classDiagram
 ## Fallen
 
 - **TextKit 1 und Zeilen nebeneinander**: Spalten und schwebende Kästen verschieben Zeilenfragmente; `WriterLayoutManager` überschreibt deshalb Suchen nach Position. Nie die 3-Argument-Variante von `glyphIndex(for:in:)` überschreiben (Endlosrekursion).
+- **Eigene Textfelder und ⌘Z**: Alle Textansichten eines Fensters teilen seinen Undo-Stapel, und die Tippschritte halten ihre Ansicht nicht fest. Jede `NSTextView` mit `allowsUndo` ruft in `viewWillMove(toWindow:)` `removeUndoActionsIfLeaving(for:)` auf und vor jedem Ersetzen ihres Texts von außen `removeUndoActions()` (`NSTextView+Undo.swift`). Sonst greift ⌘Z nach dem Verschwinden des Felds auf freigegebenen Speicher zu (Absturz in `_NSUndoStack popAndInvoke`). Für Textfelder aus `scrollableTextView()` eine Unterklasse nehmen: `CodeEditorTextView.scrollableTextView()` liefert die Unterklasse.
 - **macOS 26 übermalt** alles, was der Layout-Manager außerhalb des Textcontainers zeichnet: Randmarken werden in `drawBackground(in:)` gezeichnet.
 - **Folien sind vergrößert**: Unteransichten im Textfeld werden mitvergrößert. Darum steht die Formelleiste von Tabellen auf Folien außerhalb der Leinwand (`controller.tableBar`).
 - **Drag & Drop**: SwiftUIs `onDrag` erreicht AppKit-Textansichten nicht zuverlässig; der Power-Zugriff benutzt `PowerDragSource` (AppKit).

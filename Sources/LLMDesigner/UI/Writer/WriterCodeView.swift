@@ -367,6 +367,21 @@ private struct MarkdownSourceEditor: View {
 
 // MARK: - Text and preview
 
+/// The code editor's text view. Its typing steps sit on the window's shared undo stack without keeping the view
+/// alive, so they go when the view leaves the window (another tab, the document closed) or its text is replaced.
+final class CodeEditorTextView: NSTextView {
+    /// Text from outside (the document changed elsewhere): the old typing steps' ranges don't fit it.
+    func replaceText(with text: String) {
+        removeUndoActions()
+        string = text
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        removeUndoActionsIfLeaving(for: newWindow)
+        super.viewWillMove(toWindow: newWindow)
+    }
+}
+
 /// A plain text editor for code: monospaced, no smart quotes or dashes, no spelling check; LaTeX commands and
 /// Markdown's markup are coloured.
 struct CodeTextView: NSViewRepresentable {
@@ -379,11 +394,11 @@ struct CodeTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text, language: language) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
+        let scrollView = CodeEditorTextView.scrollableTextView()
         scrollView.drawsBackground = true
         scrollView.backgroundColor = NSColor(Theme.background)
         scrollView.borderType = .noBorder
-        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        guard let textView = scrollView.documentView as? CodeEditorTextView else { return scrollView }
         textView.isRichText = false
         textView.allowsUndo = true
         textView.usesFindBar = true
@@ -412,7 +427,7 @@ struct CodeTextView: NSViewRepresentable {
         guard let textView = coordinator.textView else { return }
         if textView.string != text {
             let selection = textView.selectedRange()
-            textView.string = text
+            textView.replaceText(with: text)
             textView.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
             coordinator.highlight()
         }
@@ -427,7 +442,7 @@ struct CodeTextView: NSViewRepresentable {
         static let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
         let text: Binding<String>
         let language: Language
-        weak var textView: NSTextView?
+        weak var textView: CodeEditorTextView?
         var revealedToken = 0
         private var highlightPending = false
 
