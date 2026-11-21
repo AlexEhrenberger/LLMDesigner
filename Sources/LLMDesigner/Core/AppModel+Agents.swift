@@ -340,6 +340,11 @@ extension AppModel {
         let toolbox = AgentToolbox(registry: registry, selection: definition.tools ?? [])
         guard !toolbox.isEmpty else { return .failed("Für diesen Schritt ist kein Werkzeug gewählt.") }
         let (client, model) = try agentModel(for: run)
+        // What earlier steps of a finance run found stands in the prompt; it stays on this Mac.
+        if client.provider.sendsDataAway {
+            if FinanceFirewall.touchesFinance(run.plan) { return .failed(FinanceFirewall.agentReason) }
+            state.modelIsRemote = true
+        }
         let budget = max(12_000, (model.workingContextLength ?? 16_384) * 2)
         let resultLimit = min(AgentToolbox.resultLimit, budget / 5)
         let definitions = toolbox.definitions

@@ -8,6 +8,9 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     /// Kapitsa: runs Qwen 3.5 on Apple silicon especially fast, but only the one model it was started with
     /// (`kapitsa serve --model …`) and with the context it was started with.
     case kapitsa
+    /// CometAPI: a service on the internet (OpenAI-compatible) that runs larger models, here Qwen 3.5 27B. Whatever
+    /// a model reads leaves this Mac, so FinanceStudio is shut while it is the source (`FinanceFirewall`).
+    case cometAPI
 
     var id: String { rawValue }
 
@@ -15,6 +18,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .lmStudio: "LM Studio"
         case .kapitsa: "Kapitsa"
+        case .cometAPI: "CometAPI"
         }
     }
 
@@ -22,6 +26,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .lmStudio: "http://127.0.0.1:1234"
         case .kapitsa: "http://127.0.0.1:8000"
+        case .cometAPI: "https://api.cometapi.com"
         }
     }
 
@@ -29,7 +34,21 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     var loadsModels: Bool { self == .lmStudio }
 
     /// Kapitsa switches Qwen's thinking per request (`enable_thinking`); LM Studio ignores the switch.
-    var switchesThinking: Bool { self == .kapitsa }
+    var switchesThinking: Bool { self != .lmStudio }
+
+    /// The server holds the model to a JSON schema (`response_format`). CometAPI takes the field but, with Qwen 3.5
+    /// 27B, answered an outline with an endless number ("504281379654321000…", 2026-11-21); there the schema goes
+    /// into the prompt.
+    var constrainsToSchema: Bool { self != .cometAPI }
+
+    /// What a model reads goes to a server outside this Mac.
+    var sendsDataAway: Bool { self == .cometAPI }
+
+    /// The key lives in a file of its own, out of Git (`CometAPIToken`), not in the settings.
+    var keepsTokenInFile: Bool { self == .cometAPI }
+
+    /// The model chosen until the person picks another one.
+    var defaultModel: String? { self == .cometAPI ? "qwen3.5-27b" : nil }
 }
 
 struct LMModel: Identifiable, Hashable, Decodable, Sendable {
@@ -49,6 +68,11 @@ struct LMModel: Identifiable, Hashable, Decodable, Sendable {
     /// Kapitsa holds 120K or more per conversation, but on a 16 GB Mac it reads a long prompt at only about 150 tokens
     /// per second; what the app fills in by itself stays within this, as with LM Studio.
     static let kapitsaContextBudget = 32_768
+
+    /// CometAPI doesn't say how much context a model has; Qwen 3.5 holds 256K. Every token is paid for, so what the
+    /// app fills in by itself stays at the budget of the local sources.
+    static let cometContextLength = 131_072
+    static let cometContextBudget = 32_768
 
     /// Servers without LM Studio's REST API don't report a state; treat their models as ready.
     var isLoaded: Bool { state == nil || state == "loaded" }
@@ -227,6 +251,7 @@ struct LLMClient: Sendable {
 
     func fetchModels() async throws -> [LMModel] {
         if provider == .kapitsa { return try await fetchKapitsaModels() }
+        if provider == .cometAPI { return try await fetchCometModels() }
         do {
             return try await fetchModelList(path: "api/v0/models")
         } catch LLMError.http(_, let status, _) where status == 404 {
@@ -241,7 +266,7 @@ struct LLMClient: Sendable {
     }
 
     private func templateOptions(thinking: Bool) -> TemplateOptions? {
-        provider.switchesThinking ? TemplateOptions(enable_thinking: thinking) : nil
+        provider == .kapitsa ? TemplateOptions(enable_thinking: thinking) : nil
     }
 
     /// A request as JSON with sorted keys. Without sorting, `JSONEncoder` writes keys in the hash order of the process,
@@ -268,6 +293,8 @@ struct LLMClient: Sendable {
             let temperature: Double?
             let tools: [ToolDefinition]?
             let chat_template_kwargs: TemplateOptions?
+            /// Qwen's switch where the server takes it as a field of its own (CometAPI, like Alibaba's API).
+            let enable_thinking: Bool?
             let stream = true
             let stream_options = StreamOptions()
         }
@@ -275,9 +302,11 @@ struct LLMClient: Sendable {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: tools) }
                     let body = try Self.requestBody(Body(
                         model: model, messages: messages, temperature: temperature, tools: tools,
-                        chat_template_kwargs: templateOptions(thinking: thinking)
+                        chat_template_kwargs: templateOptions(thinking: thinking),
+                        enable_thinking: provider == .cometAPI ? thinking : nil
                     ))
                     // Long idle timeout: LM Studio may load the model just-in-time before the first token.
                     let request = makeRequest("v1/chat/completions", method: "POST", body: body, timeout: 600)
@@ -354,6 +383,12 @@ struct LLMClient: Sendable {
         jsonSchema: (name: String, schema: [String: Any])? = nil,
         orderedSchema: (name: String, json: String)? = nil
     ) async throws -> String {
+        if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: nil) }
+        // Where the server can't hold the model to a schema, the schema goes into the prompt instead.
+        let promptSchema = provider.constrainsToSchema ? nil : orderedSchema?.json ?? jsonSchema.flatMap { schema in
+            (try? JSONSerialization.data(withJSONObject: schema.schema, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) }
+        }
+        let messages = promptSchema.map { Self.addingSchemaNote($0, to: messages) } ?? messages
         var body: [String: Any] = [
             "model": model,
             // Encoded like a streamed request, so pictures go along as image parts (describing a document's figures).
@@ -362,10 +397,11 @@ struct LLMClient: Sendable {
             "max_tokens": maxTokens,
             "stream": false,
         ]
-        if provider.switchesThinking { body["chat_template_kwargs"] = ["enable_thinking": false] }
+        if provider == .kapitsa { body["chat_template_kwargs"] = ["enable_thinking": false] }
+        if provider == .cometAPI { body["enable_thinking"] = false }
         // A schema given as JSON text keeps the order of its properties, which the model then writes in.
         let placeholder = "__ordered_schema__"
-        if let schema = jsonSchema.map({ ($0.name, $0.schema as Any) }) ?? orderedSchema.map({ ($0.name, placeholder as Any) }) {
+        if provider.constrainsToSchema, let schema = jsonSchema.map({ ($0.name, $0.schema as Any) }) ?? orderedSchema.map({ ($0.name, placeholder as Any) }) {
             body["response_format"] = [
                 "type": "json_schema",
                 "json_schema": ["name": schema.0, "strict": true, "schema": schema.1],
@@ -373,7 +409,7 @@ struct LLMClient: Sendable {
         }
         // Sorted for the same reason as `requestBody`; the ordered schema goes in afterwards and keeps its order.
         var requestBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
-        if jsonSchema == nil, let orderedSchema, let text = String(data: requestBody, encoding: .utf8) {
+        if provider.constrainsToSchema, jsonSchema == nil, let orderedSchema, let text = String(data: requestBody, encoding: .utf8) {
             requestBody = Data(text.replacingOccurrences(of: "\"\(placeholder)\"", with: orderedSchema.json).utf8)
         }
         let request = makeRequest("v1/chat/completions", method: "POST", body: requestBody, timeout: 300)
@@ -382,16 +418,74 @@ struct LLMClient: Sendable {
             throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
         }
 
+        return try Self.completionContent(from: data, provider: provider, maxTokens: maxTokens)
+    }
+
+    /// The schema as an instruction at the end of the first system message (or as one of its own): the model then
+    /// writes the JSON by itself, and `ContentAnalysisBuilder.jsonObject` and its kin take it out of the answer.
+    static func addingSchemaNote(_ schema: String, to messages: [ChatPayloadMessage]) -> [ChatPayloadMessage] {
+        let note = "Antworte ausschließlich mit einem einzigen JSON-Objekt nach diesem JSON-Schema, mit genau diesen Schlüsseln in dieser Reihenfolge, ohne Markdown-Codeblock und ohne Text davor oder danach:\n\(schema)"
+        var messages = messages
+        if let index = messages.firstIndex(where: { $0.role == "system" }) {
+            messages[index].content += "\n\n" + note
+        } else {
+            messages.insert(ChatPayloadMessage(role: "system", content: note), at: 0)
+        }
+        return messages
+    }
+
+    /// The answer of a single completion. Says plainly what went wrong instead of Foundation's "not the correct
+    /// format": a cut-off answer, one that only thought, or a body that isn't the expected JSON (some servers stream
+    /// although asked not to; that is put together here).
+    static func completionContent(from data: Data, provider: LLMProvider, maxTokens: Int) throws -> String {
         struct Completion: Decodable {
             struct Choice: Decodable {
-                struct Message: Decodable { let content: String? }
+                struct Message: Decodable {
+                    let content: String?
+                    let reasoningContent: String?
+                    let reasoning: String?
+                }
                 let message: Message
+                let finishReason: String?
             }
             let choices: [Choice]
         }
-        guard let content = try JSONDecoder().decode(Completion.self, from: data).choices.first?.message.content,
-              !content.isEmpty else {
-            throw LLMError.server("\(provider.label) hat eine leere Antwort geliefert.")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var content = ""
+        var reasoning = ""
+        var finish: String?
+        if let completion = try? decoder.decode(Completion.self, from: data), let choice = completion.choices.first {
+            content = choice.message.content ?? ""
+            reasoning = choice.message.reasoningContent ?? choice.message.reasoning ?? ""
+            finish = choice.finishReason
+        } else {
+            let text = String(decoding: data, as: UTF8.self)
+            let lines = text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("data:") }
+            guard !lines.isEmpty else {
+                let excerpt = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)
+                throw LLMError.server("\(provider.label) hat keine lesbare Antwort geschickt" + (excerpt.isEmpty ? "." : ": „\(excerpt)“"))
+            }
+            for line in lines {
+                let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                guard payload != "[DONE]", let chunk = try? decoder.decode(StreamChunk.self, from: Data(payload.utf8)) else { continue }
+                if let error = chunk.error { throw LLMError.server(error.message) }
+                for choice in chunk.choices ?? [] {
+                    content += choice.delta?.content ?? ""
+                    reasoning += choice.delta?.reasoningContent ?? choice.delta?.reasoning ?? ""
+                    finish = choice.finishReason ?? finish
+                }
+            }
+        }
+        // Thinking written into the answer itself (`<think>…</think>`) isn't part of it.
+        content = ThinkingSplitter.split(content).content
+        if finish == "length" {
+            throw LLMError.server("Die Antwort von \(provider.label) wurde nach \(maxTokens) Tokens abgeschnitten" + (content.isEmpty && !reasoning.isEmpty ? ", noch während das Modell nachdachte." : "."))
+        }
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw LLMError.server(reasoning.isEmpty
+                ? "\(provider.label) hat eine leere Antwort geliefert."
+                : "\(provider.label) hat nur nachgedacht und keine Antwort geschrieben.")
         }
         return content
     }
@@ -490,6 +584,46 @@ struct LLMClient: Sendable {
         }
     }
 
+    // MARK: - CometAPI
+
+    /// CometAPI lists several hundred models of many makers; offered are the Qwen models, with the chosen one first.
+    /// The list also tells whether the key is valid.
+    private func fetchCometModels() async throws -> [LMModel] {
+        guard apiKey != nil else {
+            throw LLMError.server("Kein CometAPI-Schlüssel. Trage ihn in den Einstellungen unter „Sprachmodelle“ ein.")
+        }
+        struct Entry: Decodable { let id: String }
+        struct ListResponse: Decodable { let data: [Entry] }
+        let (data, response) = try await URLSession.shared.data(for: makeRequest("v1/models", timeout: 15))
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
+        }
+        let ids = (try? JSONDecoder().decode(ListResponse.self, from: data).data.map(\.id)) ?? []
+        return Self.cometModels(from: ids)
+    }
+
+    /// The Qwen chat models among CometAPI's ids (no image makers), the default first; if the list says nothing
+    /// usable, the default alone, so the chat at least tries it.
+    static func cometModels(from ids: [String]) -> [LMModel] {
+        let chat = ids.filter { id in
+            let lower = id.lowercased()
+            return lower.contains("qwen") && !lower.contains("image") && !lower.contains("tts") && !lower.contains("embedding")
+        }
+        let preferred = LLMProvider.cometAPI.defaultModel ?? ""
+        let ordered = (chat.contains(preferred) || chat.isEmpty ? [preferred] : []) + chat.filter { $0 != preferred }.sorted()
+        var seen = Set<String>()
+        return ordered.filter { seen.insert($0).inserted }.map { id in
+            let lower = id.lowercased()
+            // Qwen 3.5 and the omni and VL models read pictures; the coder models don't.
+            let vision = lower.contains("qwen3.5") || lower.contains("omni") || lower.contains("-vl")
+            return LMModel(
+                id: id, type: vision ? "vlm" : "llm", publisher: "CometAPI", state: "loaded",
+                maxContextLength: LMModel.cometContextLength, loadedContextLength: LMModel.cometContextLength,
+                capabilities: ["tool_use"], contextBudget: LMModel.cometContextBudget
+            )
+        }
+    }
+
     // MARK: - Private
 
     private func fetchModelList(path: String) async throws -> [LMModel] {
@@ -546,6 +680,7 @@ private struct StreamChunk: Decodable {
             let function: Function?
         }
         let delta: Delta?
+        let finishReason: String?
     }
     struct Usage: Decodable {
         struct PromptDetails: Decodable { let cachedTokens: Int? }

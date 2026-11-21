@@ -95,7 +95,14 @@ extension AppModel {
                     maxTokens: 2500,
                     orderedSchema: ("gliederung", PresenterPrompts.outlineSchema.json)
                 )
-                let outline = try JSONDecoder().decode(PresenterPrompts.Outline.self, from: Data(ContentAnalysisBuilder.jsonObject(in: answer).utf8))
+                let outline: PresenterPrompts.Outline
+                do {
+                    outline = try JSONDecoder().decode(PresenterPrompts.Outline.self, from: Data(ContentAnalysisBuilder.jsonObject(in: answer).utf8))
+                } catch {
+                    // Foundation only says "not the correct format"; the start of the answer shows what came instead.
+                    let start = answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)
+                    throw LLMError.server("Das Modell hat keine lesbare Gliederung geliefert. Anfang der Antwort: „\(start)…“")
+                }
                 guard outline.kapitel.contains(where: { !$0.folien.isEmpty }) else {
                     throw LLMError.server("Das Modell hat keine Gliederung geliefert.")
                 }

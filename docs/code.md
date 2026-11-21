@@ -45,7 +45,8 @@ flowchart LR
 | `App/` | `LLMDesignerApp` (Szene, Menüs, Tastenkürzel), `LibrarySession` (offene Bibliothek), `WindowConfigurator`, `MenuBarMenu` (Symbol in der Menüleiste), `GlobalHotKey` (Kürzel der Suchleiste) |
 | `Core/AppModel.swift` + `AppModel+*.swift` | Zentraler Zustand und Abläufe, nach Bereichen getrennt |
 | `Core/AppLibrary.swift` | Bibliotheken: Ort, Einstellungen (`Einstellungen.plist`), Liste der zuletzt geöffneten |
-| `Core/LLMClient.swift` | LM Studio / Kapitsa: Modelle, Streaming, Werkzeuge, JSON-Schema |
+| `Core/LLMClient.swift` | LM Studio / Kapitsa / CometAPI: Modelle, Streaming, Werkzeuge, JSON-Schema |
+| `Core/CometAPIToken.swift`, `Core/FinanceFirewall.swift` | CometAPI-Schlüssel in `cometapi.token` (0600, nie in Git); Finanzsperre, solange CometAPI die Quelle ist |
 | `Core/StreamRound.swift` | liest eine gestreamte Antwort abseits des Main Threads; die Ansicht bekommt höchstens alle 50 ms den neuesten Stand |
 | `Core/Documents/` | Dokumente als Chat-Anhang: `DocumentStore` (Import, Ablage), `PDFReader` (Seiten, Texterkennung, Abbildungen), `DocumentPrompt` (Text fürs Modell, Platzhalter, Kürzen) |
 | `UI/ChatCodeView.swift`, `UI/DocumentViews.swift` | Code-Block als NSTextView, das nur anhängt; Chips und Blatt für Anhänge |

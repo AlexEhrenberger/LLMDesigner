@@ -73,6 +73,19 @@ Ein Lauf ist eine Folge zusammengehöriger Actions mit gemeinsamem A/B-Zustand: 
 
 Ergebnisse mit fremden Inhalten kommen eingerahmt mit zufälliger Kennung zum Modell (`<fremd-a1b2c3>…</fremd-a1b2c3>`). Das ist nur eine Hilfe, kein Schutz; den Schutz leistet 4.2. Der Chat darf sich nicht selbst Nachrichten schicken (Rekursionsschutz).
 
+### 4.5 Finanzsperre bei CometAPI
+
+CometAPI ist die einzige Quelle außerhalb dieses Macs. Solange sie gewählt ist, erreicht nichts aus dem FinanceStudio ein Modell, egal was eingestellt oder freigegeben ist (`FinanceFirewall`):
+
+- **Registry**: Für Chat und Agent werden `finance.*` abgelehnt, ebenso Aufrufe, die einen Chat mit Finanzergebnissen nennen oder einen Pfad in, gleich oder über `Finanzen/`. Die Prüfung steht vor Freigabe und Vorabprüfung. Ein Lauf, dessen Antwort an CometAPI geht, bleibt gesperrt, auch wenn die Quelle währenddessen umgestellt wird (`RunState.modelIsRemote`).
+- **Werkzeuge**: Die Finanz-Werkzeuge werden gar nicht erst angeboten.
+- **Chats**: Ein Chat mit Finanzergebnissen (erledigter `finance.*`-Schritt im Verlauf) geht nicht an CometAPI, auch nicht für Gliederung und Folgefragen. Ein Lauf von AgentSteps, dessen Plan das FinanceStudio benutzt, ebenfalls nicht.
+- **Gedächtnis**: Chats mit Finanzergebnissen kommen nie ins Gedächtnis; ältere Erinnerungen aus ihnen gehen nicht in Prompts und nicht an `memory.list`.
+- **Studio und Bildschirm**: Die KI-Kategorisierung der Buchungen verweigert CometAPI; „Bildschirm betrachten“ verweigert, solange FinanceStudio oder sein Modul im Power-Zugriff zu sehen ist.
+- **Client**: Als letzte Tür lehnt `LLMClient` jede Anfrage an CometAPI ab, die ein Werkzeug `finance_*` anbietet oder einen solchen Aufruf enthält.
+
+Grenze: Text, den eine Person oder ein Programm über MCP selbst aus dem FinanceStudio kopiert und in einen Chat schreibt, kann die App nicht als Finanzdaten erkennen.
+
 ## 5. MCP
 
 - Der MCP-Client gilt als `fremd`: A ist immer gesetzt.

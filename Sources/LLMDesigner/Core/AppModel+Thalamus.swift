@@ -31,9 +31,17 @@ extension AppModel {
     }
 
     /// What of the persona's latest chats is in a chat's context (see `ThalamusRecall.recent`).
+    /// Memories and impressions of chats with finance results stay out (`FinanceFirewall`): a memory could carry a
+    /// balance into a chat that runs with CometAPI.
     func recentThalamus(of personaID: Persona.ID, excluding chatID: Chat.ID?, contextLength: Int) -> (memories: [ThalamusMemory], impressions: [ThalamusEntry]) {
-        ThalamusRecall.recent(
-            in: thalamus[personaID] ?? ThalamusLibrary(), excludingChat: chatID,
+        var library = thalamus[personaID] ?? ThalamusLibrary()
+        let finance = financeChatIDs
+        if !finance.isEmpty {
+            library.entries.removeAll { finance.contains($0.chatID) }
+            library.memories?.removeAll { !finance.isDisjoint(with: $0.chatIDs) }
+        }
+        return ThalamusRecall.recent(
+            in: library, excludingChat: chatID,
             budget: ThalamusRecall.budget(ThalamusRecall.recentShare, contextLength: contextLength)
         )
     }
@@ -67,7 +75,8 @@ extension AppModel {
 
     /// The message to sort before the answer, if the chat runs with a persona and the strong memory.
     func thalamusJob(for chat: Chat, model: String) -> ThalamusJob? {
-        guard chat.memory == .on, let personaID = chat.personaID, persona(personaID) != nil,
+        // A chat with finance results doesn't go into the memory: from there it would reach every later chat.
+        guard chat.memory == .on, !FinanceFirewall.touchesFinance(chat), let personaID = chat.personaID, persona(personaID) != nil,
               let index = chat.messages.lastIndex(where: { $0.role == .user }) else { return nil }
         let question = chat.messages[index]
         guard !question.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -228,6 +237,15 @@ extension AppModel {
         guard let client, let library = thalamus[personaID] else { return }
         let impressions = library.entries.filter { $0.chatID == chatID }.sorted { $0.date < $1.date }
         guard !impressions.isEmpty else { return }
+        // Its first question may have been sorted before the chat read anything of FinanceStudio; it goes unread.
+        if let chat = chat(chatID), FinanceFirewall.touchesFinance(chat) {
+            let dropped = Set(impressions.map(\.id))
+            changeThalamus(of: personaID) { library in
+                library.entries.removeAll { dropped.contains($0.id) }
+                library.forgottenMessageIDs += impressions.map(\.messageID)
+            }
+            return
+        }
         // The model that is loaded anyway; loading another one just for this would take long.
         let chatModel = chat(chatID)?.modelId
         guard let model = loadedModels.first(where: { $0.id == chatModel })?.id ?? loadedModels.first?.id ?? preferredModelId else { return }

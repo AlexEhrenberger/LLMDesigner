@@ -2,3 +2,6 @@
 build/
 .swiftpm/
 .DS_Store
+
+# CometAPI-Schlüssel, falls einer hier landet
+cometapi.token

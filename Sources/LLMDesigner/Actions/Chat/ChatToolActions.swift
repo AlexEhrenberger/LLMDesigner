@@ -108,13 +108,14 @@ struct ChatActionTools {
     let chatID: Chat.ID
     let actions: [ActionDescriptor]
 
-    init?(registry: ActionRegistry, chat: Chat) {
+    /// `excludingFinance`: the model answers from outside this Mac, so FinanceStudio's tools aren't even offered.
+    init?(registry: ActionRegistry, chat: Chat, excludingFinance: Bool = false) {
         let groups = chat.actionGroups ?? []
         guard !groups.isEmpty else { return nil }
         let wanted = Set(groups.flatMap { ChatToolGroups.members[$0] ?? [] })
         self.registry = registry
         chatID = chat.id
-        actions = registry.descriptors.filter { wanted.contains($0.id) }
+        actions = registry.descriptors.filter { wanted.contains($0.id) && !(excludingFinance && FinanceFirewall.isFinanceAction($0.id)) }
         guard !actions.isEmpty else { return nil }
     }
 
@@ -236,7 +237,7 @@ struct ChatToolsListAction: LLMDAction {
     )
     static func run(_ args: ChatRefArgs, context: ActionContext) async throws -> Output {
         let chat = try context.app.actionChat(args.chat)
-        let tools = ChatActionTools(registry: context.registry, chat: chat)?.actions.map(\.id) ?? []
+        let tools = ChatActionTools(registry: context.registry, chat: chat, excludingFinance: context.app.financeLocked)?.actions.map(\.id) ?? []
         var lookups: [String] = []
         if chat.webSearch == true { lookups.append("web") }
         if chat.wikipediaSearch == true { lookups.append("wikipedia") }

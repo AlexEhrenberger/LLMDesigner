@@ -110,6 +110,8 @@ extension AppModel {
         let keyList = keys.map { "\"\($0)\"" }.joined(separator: ",")
         let schema = #"{"type":"object","properties":{"zuordnungen":{"type":"array","items":{"type":"object","properties":{"nr":{"type":"integer"},"kategorie":{"type":"string","enum":[\#(keyList)]}},"required":["nr","kategorie"],"additionalProperties":false}}},"required":["zuordnungen"],"additionalProperties":false}"#
         let (client, model) = try studioModel()
+        // The bookings' names and purposes never go to a source outside this Mac.
+        if client.provider.sendsDataAway { throw LLMError.server(FinanceFirewall.reason) }
         let raw = try await client.complete(model: model.id, messages: [
             ChatPayloadMessage(role: "system", content: system),
             ChatPayloadMessage(role: "user", content: user),

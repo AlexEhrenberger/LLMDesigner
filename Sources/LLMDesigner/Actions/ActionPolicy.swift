@@ -14,6 +14,9 @@ final class RunState {
     var approval: ChatToolApproval?
     /// The answer of the chat this run is working on.
     var currentTurn: UUID?
+    /// The model of this run answers from outside this Mac (CometAPI): FinanceStudio is shut for it
+    /// (`ActionRegistry.financeRefusal`), whatever the source is set to meanwhile.
+    var modelIsRemote = false
 
     init(id: String = UUID().uuidString, channel: ActionChannel) {
         self.id = id

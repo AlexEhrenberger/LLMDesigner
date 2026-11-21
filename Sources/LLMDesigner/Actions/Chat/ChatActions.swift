@@ -572,7 +572,13 @@ struct MemoryListAction: LLMDAction {
         ActionPreflight(target: try context.app.actionPersona(args.persona).name)
     }
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
-        let library = context.app.thalamus[try context.app.actionPersona(args.persona).id] ?? ThalamusLibrary()
+        var library = context.app.thalamus[try context.app.actionPersona(args.persona).id] ?? ThalamusLibrary()
+        // While CometAPI answers, a model doesn't get memories of chats with finance results (`FinanceFirewall`).
+        if context.app.financeLocked, context.channel == .chat || context.channel == .agent {
+            let finance = context.app.financeChatIDs
+            library.entries.removeAll { finance.contains($0.chatID) }
+            library.memories?.removeAll { !finance.isDisjoint(with: $0.chatIDs) }
+        }
         let wanted = args.kind
         return Output(
             impressions: wanted == nil || wanted == "impressions" ? library.entries.map(\.category) : nil,

@@ -10,6 +10,7 @@ enum GitSetup {
     /Einstellungen.plist
     /llmd.token
     /llmd.sock
+    /cometapi.token
 
     # Chats, ihre Anhänge und Personas bleiben lokal, ohne Verlauf
     /Chats/

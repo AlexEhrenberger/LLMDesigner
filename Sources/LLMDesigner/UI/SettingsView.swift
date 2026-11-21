@@ -78,7 +78,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 TextField("Endpoint", text: $app.endpoint, prompt: Text(app.provider.defaultEndpoint))
-                SecureField("API-Token (optional)", text: $app.apiKey)
+                SecureField(app.provider.keepsTokenInFile ? "API-Schlüssel" : "API-Token (optional)", text: $app.apiKey)
                 LabeledContent("Status") {
                     HStack(spacing: 8) {
                         StatusDot(color: app.connection.color, size: 6)
@@ -230,7 +230,9 @@ struct SettingsView: View {
         switch app.connection {
         case .connecting: "Verbinde…"
         case .connected:
-            if app.provider == .kapitsa {
+            if app.provider == .cometAPI {
+                "Verbunden · \(app.chatModels.count) Qwen-Modelle, gewählt: \(app.currentModelId ?? "keins")"
+            } else if app.provider == .kapitsa {
                 app.loadedModels.first.map { "Verbunden · \($0.displayName), \(LMModel.formatTokens($0.loadedContextLength ?? 0)) Kontext" }
                     ?? "Verbunden · kein aktives Modell"
             } else {
@@ -246,6 +248,8 @@ struct SettingsView: View {
             "Adresse des lokalen LM-Studio-Servers. Ein Token ist nur nötig, wenn in LM Studio die Authentifizierung aktiviert ist."
         case .kapitsa:
             "Kapitsa führt Qwen 3.5 auf Apple Silicon besonders schnell aus, im Terminal gestartet mit „kapitsa serve --model 9b“. Es stellt genau das Modell bereit, mit dem es gestartet wurde, mit dessen Kontextlänge; der Denkmodus lässt sich pro Chat ein- und ausschalten. Ein Token ist nur nötig, wenn Kapitsa mit --api-key läuft. Adresse, Token und gewähltes Modell merkt sich jede Quelle für sich."
+        case .cometAPI:
+            "CometAPI ist ein Dienst im Internet: Alles, was ein Modell liest, verlässt diesen Mac, und jedes Token kostet. Voreingestellt ist Qwen 3.5 27B (qwen3.5-27b); die Modellwahl zeigt die Qwen-Modelle, die CometAPI anbietet. Der Schlüssel liegt in der Bibliothek in der Datei „\(CometAPIToken.fileName)“, nur für dich lesbar und von Git ausgenommen, nie in den Einstellungen. Solange CometAPI die Quelle ist, ist das FinanceStudio für alle Modelle gesperrt: keine Finanz-Werkzeuge, keine Chats mit Finanzergebnissen, keine Bildschirmfotos davon."
         }
     }
 }

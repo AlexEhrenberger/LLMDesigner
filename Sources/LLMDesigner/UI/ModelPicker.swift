@@ -22,7 +22,7 @@ struct ModelPickerPanel: View {
             .padding(.top, 4)
             .padding(.bottom, 6)
 
-            sectionLabel(app.provider == .kapitsa ? "In Kapitsa aktiv" : "In LM Studio geladen")
+            sectionLabel(app.provider == .kapitsa ? "In Kapitsa aktiv" : app.provider == .cometAPI ? "Bei CometAPI (Internet)" : "In LM Studio geladen")
 
             if app.loadedModels.isEmpty {
                 Text(emptyText)
@@ -124,6 +124,8 @@ struct ModelPickerPanel: View {
         case (.kapitsa, _): "Keine Verbindung zu Kapitsa. Im Terminal starten mit „kapitsa serve --model 9b“."
         case (.lmStudio, .connected): "Aktuell ist kein Modell geladen. Lade eines in LM Studio oder wähle unten ein verfügbares Modell."
         case (.lmStudio, _): "Keine Verbindung zu LM Studio."
+        case (.cometAPI, .connected): "CometAPI bietet kein Qwen-Modell an."
+        case (.cometAPI, _): "Keine Verbindung zu CometAPI. Prüfe den API-Schlüssel in den Einstellungen."
         }
     }
 

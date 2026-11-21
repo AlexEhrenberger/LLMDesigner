@@ -166,8 +166,8 @@ final class AppModel {
             models = []
             explicitModelChoice = false
             endpoint = settings.string(forKey: Keys.endpoint(of: provider)) ?? provider.defaultEndpoint
-            apiKey = settings.string(forKey: Keys.apiKey(of: provider)) ?? ""
-            preferredModelId = settings.string(forKey: Keys.preferredModel(of: provider))
+            apiKey = Self.storedKey(of: provider, in: settings)
+            preferredModelId = settings.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
             setConnection(.connecting)
             scheduleRefresh()
         }
@@ -180,9 +180,24 @@ final class AppModel {
     }
     var apiKey: String {
         didSet {
-            settings.set(apiKey, forKey: Keys.apiKey(of: provider))
+            guard apiKey != oldValue else { return }
+            if provider.keepsTokenInFile {
+                do {
+                    try CometAPIToken.write(apiKey, in: AppLibrary.current.url)
+                } catch {
+                    // Never the key itself, only that it couldn't be kept.
+                    setConnection(.failed("Der Schlüssel konnte nicht in \(CometAPIToken.fileName) gespeichert werden: \(error.localizedDescription)"))
+                }
+            } else {
+                settings.set(apiKey, forKey: Keys.apiKey(of: provider))
+            }
             scheduleRefresh()
         }
+    }
+
+    /// A source's key: CometAPI's from its own file out of Git, the local ones' from the settings.
+    static func storedKey(of provider: LLMProvider, in settings: LibrarySettings) -> String {
+        provider.keepsTokenInFile ? CometAPIToken.read(in: AppLibrary.current.url) : settings.string(forKey: Keys.apiKey(of: provider)) ?? ""
     }
     var systemPrompt: String {
         didSet { settings.set(systemPrompt, forKey: Keys.systemPrompt) }
@@ -720,7 +735,7 @@ final class AppModel {
         let provider = defaults.string(forKey: Keys.provider).flatMap(LLMProvider.init(rawValue:)) ?? .lmStudio
         self.provider = provider
         endpoint = defaults.string(forKey: Keys.endpoint(of: provider)) ?? provider.defaultEndpoint
-        apiKey = defaults.string(forKey: Keys.apiKey(of: provider)) ?? ""
+        apiKey = Self.storedKey(of: provider, in: defaults)
         systemPrompt = defaults.string(forKey: Keys.systemPrompt) ?? ""
         temperature = defaults.object(forKey: Keys.temperature) as? Double ?? 0.7
         useCustomTemperature = defaults.bool(forKey: Keys.useCustomTemperature)
@@ -737,7 +752,7 @@ final class AppModel {
         speechRate = defaults.object(forKey: Keys.speechRate) as? Double ?? 0.5
         conversationPause = defaults.object(forKey: Keys.conversationPause) as? Double ?? Self.defaultConversationPause
         webReaderFallback = defaults.object(forKey: Keys.webReaderFallback) as? Bool ?? true
-        preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider))
+        preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
         newChatThinking = defaults.bool(forKey: Keys.thinkingDefault)
         newChatMemory = defaults.string(forKey: Keys.memoryDefault).map(MemoryLevel.init(stored:)) ?? .off
         newChatContextLength = (defaults.object(forKey: Keys.contextDefault) as? Int).flatMap { ContextChoice.lengths.contains($0) ? $0 : nil }
@@ -1279,6 +1294,14 @@ final class AppModel {
     func generate(in chatID: Chat.ID, spoken: Bool = false) {
         guard let client, let index = index(of: chatID),
               let modelId = self.modelId(for: chats[index]) else { return }
+        // A chat with finance results stays on this Mac, also when it was begun with a local source.
+        if let refusal = financeRefusal(for: chats[index], client: client) {
+            var refused = ChatMessage(role: .assistant, content: "", model: modelId)
+            refused.error = refusal
+            chats[index].messages.append(refused)
+            store.save(chats[index])
+            return
+        }
 
         let model = models.first { $0.id == modelId }
         // A chat with a chosen context length needs the model loaded with exactly that length. Kapitsa keeps the
@@ -1294,8 +1317,13 @@ final class AppModel {
         let fileTools = canCallTools ? PersonaFileTools(persona: persona(of: chats[index]), documents: shortenedDocuments(of: chats[index])) : nil
         // A turn that an action started runs without action tools (see `startTurn` in ChatActions).
         let actionTools = canCallTools && !chatsBeingAskedByActions.contains(chatID)
-            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index]) } : nil
-        if actionTools != nil { prepareActionRun(for: chats[index]) }
+            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index], excludingFinance: client.provider.sendsDataAway) } : nil
+        if actionTools != nil {
+            prepareActionRun(for: chats[index])
+            // The registry shuts FinanceStudio for this run as long as this answer goes to CometAPI, also if the
+            // source is switched while it is being written.
+            actionRegistry?.runState(id: chatID.uuidString, channel: .chat).modelIsRemote = client.provider.sendsDataAway
+        }
         let offeredTools = WebTools.definitions(for: sources) + (fileTools?.definitions ?? []) + (actionTools?.definitions ?? [])
         let tools = offeredTools.isEmpty ? nil : offeredTools
         let maxRounds = actionTools == nil ? WebTools.maxRounds : ChatActionTools.maxRounds
@@ -1981,7 +2009,7 @@ final class AppModel {
     func refreshOutline(_ chatID: Chat.ID) -> Task<Void, Never>? {
         if let running = outlineTasks[chatID] { return running }
         guard !isGenerating(chatID), let client, let snapshot = chat(chatID),
-              let model = modelId(for: snapshot) else { return nil }
+              let model = modelId(for: snapshot), financeRefusal(for: snapshot, client: client) == nil else { return nil }
 
         outlineGeneratingIDs.insert(chatID)
         outlineErrors[chatID] = nil
@@ -2110,7 +2138,7 @@ final class AppModel {
     }
 
     private func generateFollowUps(_ chatID: Chat.ID, answerID: ChatMessage.ID) async {
-        guard let client, let snapshot = chat(chatID),
+        guard let client, let snapshot = chat(chatID), financeRefusal(for: snapshot, client: client) == nil,
               let answer = snapshot.messages.first(where: { $0.id == answerID }), !answer.content.isEmpty,
               let model = answer.model ?? modelId(for: snapshot) else { return }
         let request = FollowUpBuilder.requestMessages(for: snapshot, answer: answer)

@@ -532,7 +532,7 @@ private struct EmptyChatView: View {
         } else if app.connection == .connected {
             Text(app.provider == .kapitsa
                  ? "Kapitsa meldet kein aktives Modell."
-                 : "Lade ein Modell in LM Studio, um loszulegen.")
+                 : app.provider == .cometAPI ? "CometAPI bietet kein Qwen-Modell an." : "Lade ein Modell in LM Studio, um loszulegen.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textSecondary)
         }
@@ -580,7 +580,7 @@ private struct ConnectionHelpCard: View {
                     .padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.elevated))
                 // The other source may be the one that runs.
-                let other: LLMProvider = app.provider == .kapitsa ? .lmStudio : .kapitsa
+                let other: LLMProvider = app.provider == .lmStudio ? .kapitsa : .lmStudio
                 Button("\(other.label) verwenden") { app.provider = other }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
@@ -596,6 +596,7 @@ private struct ConnectionHelpCard: View {
         switch app.provider {
         case .lmStudio: "Starte in LM Studio den lokalen Server (Developer → Start Server) oder passe den Endpoint in den Einstellungen an."
         case .kapitsa: "Starte Kapitsa im Terminal mit „kapitsa serve --model 9b“ oder passe den Endpoint in den Einstellungen an."
+        case .cometAPI: "Prüfe die Internetverbindung und den API-Schlüssel in den Einstellungen unter „Sprachmodelle“."
         }
     }
 }

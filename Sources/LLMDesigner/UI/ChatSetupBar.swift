@@ -104,7 +104,9 @@ private struct ContextControl: View {
         .padding(.trailing, 11)
         .frame(height: 26)
         .contentShape(Rectangle())
-        .help("\(app.provider.label) hält \(LMModel.formatTokens(length)) Kontext für jedes Gespräch bereit, festgelegt beim Start (kapitsa serve --context …)")
+        .help(app.provider == .cometAPI
+              ? "CometAPI hält \(LMModel.formatTokens(length)) Kontext bereit; die App füllt von sich aus höchstens \(LMModel.formatTokens(LMModel.cometContextBudget)), weil jedes Token kostet."
+              : "\(app.provider.label) hält \(LMModel.formatTokens(length)) Kontext für jedes Gespräch bereit, festgelegt beim Start (kapitsa serve --context …)")
     }
 
     private var menu: some View {
@@ -306,7 +308,7 @@ private struct ContextCard: View {
             lines.append("Das Modell ist gerade mit \(LMModel.formatTokens(loaded)) geladen; vor der nächsten Antwort lädt die App es mit \(LMModel.formatTokens(usage.capacity)) neu.")
         }
         if let fixedBy {
-            lines.append("Festgelegt beim Start von \(fixedBy.label) (kapitsa serve --context …).")
+            lines.append(fixedBy == .cometAPI ? "Von CometAPI vorgegeben." : "Festgelegt beim Start von \(fixedBy.label) (kapitsa serve --context …).")
         }
         if usage.fraction >= 0.9 {
             lines.append(fixedBy == nil

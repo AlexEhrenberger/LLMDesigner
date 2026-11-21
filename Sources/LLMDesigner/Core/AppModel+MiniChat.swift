@@ -174,6 +174,10 @@ extension AppModel {
     /// message, so the model sees what the user is working on. `screen`: by default the one the mini chat stands on.
     func glanceAtScreen(_ screen: NSScreen? = nil) {
         guard miniChat.isOpen, !miniChat.isGlancing else { return }
+        if financeLocked, financeVisible {
+            miniChat.notice = .text(FinanceFirewall.glanceReason)
+            return
+        }
         guard ScreenGlance.isAllowed else {
             // The first time macOS asks by itself; after that the permission is only in System Settings.
             ScreenGlance.requestPermission()

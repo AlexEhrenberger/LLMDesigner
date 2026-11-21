@@ -157,6 +157,14 @@ final class ActionRegistry {
         let context = ActionContext(app: app, channel: state.channel, run: state, undoGroup: group, registry: self)
         context.flushEditor()
 
+        // FinanceStudio and everything that leads to it, while the model answers from outside this Mac. No setting,
+        // approval or dialog opens this door.
+        if let reason = financeRefusal(descriptor, args: args, app: app, state: state) {
+            log.append(ActionLogEntry(channel: state.channel, run: state.id, action: id, target: nil, hadUntrusted: state.hasReadUntrusted,
+                                      hadSensitive: state.hasReadSensitive, decision: ActionPolicy.Decision.deny(reason: reason).label, error: reason))
+            throw RPCError.denied(reason)
+        }
+
         // Before anything looks at the target: a closed door doesn't say what is behind it.
         if state.channel == .mcp, descriptor.security.sensitive {
             let refusal = ActionPolicy.decide(ActionPolicy.Input(channel: .mcp, runHasUntrusted: true, runHasSensitive: state.hasReadSensitive, security: descriptor.security, kind: descriptor.kind), level: .deny)
