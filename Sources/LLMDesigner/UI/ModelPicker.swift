@@ -82,8 +82,10 @@ struct ModelPickerPanel: View {
                 }
             }
 
-            if app.provider == .kapitsa, !app.loadedModels.isEmpty {
-                Text("Kapitsa stellt das Modell bereit, mit dem es gestartet wurde (kapitsa serve --model …).")
+            if app.provider != .lmStudio, !app.loadedModels.isEmpty {
+                Text(app.provider == .cometAPI
+                     ? "Über CometAPI antwortet immer Qwen 3.5 27B."
+                     : "Kapitsa stellt das Modell bereit, mit dem es gestartet wurde (kapitsa serve --model …).")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -124,7 +126,7 @@ struct ModelPickerPanel: View {
         case (.kapitsa, _): "Keine Verbindung zu Kapitsa. Im Terminal starten mit „kapitsa serve --model 9b“."
         case (.lmStudio, .connected): "Aktuell ist kein Modell geladen. Lade eines in LM Studio oder wähle unten ein verfügbares Modell."
         case (.lmStudio, _): "Keine Verbindung zu LM Studio."
-        case (.cometAPI, .connected): "CometAPI bietet kein Qwen-Modell an."
+        case (.cometAPI, .connected): "CometAPI meldet Qwen 3.5 27B nicht."
         case (.cometAPI, _): "Keine Verbindung zu CometAPI. Prüfe den API-Schlüssel in den Einstellungen."
         }
     }

@@ -38,13 +38,30 @@ struct CometAPITokenTests {
         #expect(ignore.hasPrefix("/Einstellungen.plist\n"))
     }
 
-    @Test func modelListOffersQwenWithTheDefaultFirst() {
-        let models = LLMClient.cometModels(from: ["gpt-4.1", "qwen3.7-plus", "qwen-image-2", "qwen3.5-27b", "qwen3-coder-plus"])
-        #expect(models.map(\.id) == ["qwen3.5-27b", "qwen3-coder-plus", "qwen3.7-plus"])
-        #expect(models.first?.isVision == true)
-        #expect(models.allSatisfy { $0.isLoaded && $0.acceptsTools && $0.workingContextLength == LMModel.cometContextBudget })
-        // A list without Qwen still lets the chat try the default.
-        #expect(LLMClient.cometModels(from: []).map(\.id) == ["qwen3.5-27b"])
+    @Test func onlyQwen35_27BIsOffered() throws {
+        let models = try LLMClient.cometModels(from: ["gpt-4.1", "qwen3.7-plus", "qwen3.5-35b-a3b", "qwen3.5-27b"])
+        #expect(models.map(\.id) == ["qwen3.5-27b"])
+        #expect(models.allSatisfy { $0.isVision && $0.isLoaded && $0.acceptsTools && $0.workingContextLength == LMModel.cometContextBudget })
+        // A list that can't be read still lets the chat try; one without the model says it is gone.
+        #expect(try LLMClient.cometModels(from: []).map(\.id) == ["qwen3.5-27b"])
+        #expect(throws: LLMError.self) { try LLMClient.cometModels(from: ["qwen3.5-35b-a3b"]) }
+    }
+
+    /// Whatever model a chat, run or caller names, CometAPI is asked for Qwen 3.5 27B.
+    @Test func everyRequestGoesToQwen35_27B() async throws {
+        let server = try FakeLLMServer(script: [.text("Hallo.")])
+        defer { server.stop() }
+        server.completions = ["Ja."]
+        let client = try LLMClient(provider: .cometAPI, endpoint: server.endpoint, apiKey: "sk-test-neutral")
+        let question = [ChatPayloadMessage(role: "user", content: "Hallo")]
+        for try await _ in client.streamChat(model: "qwen3.5-35b-a3b", messages: question, temperature: nil) {}
+        _ = try await client.complete(model: "qwen4-max", messages: question, temperature: 0, maxTokens: 10)
+        #expect(server.requests.first?["model"] == "qwen3.5-27b")
+        #expect(server.seenCompletions.first?["model"] == "qwen3.5-27b")
+        // Local sources answer with the model they are asked for.
+        let local = try LLMClient(provider: .lmStudio, endpoint: server.endpoint, apiKey: nil)
+        _ = try await local.complete(model: "fake", messages: question, temperature: 0, maxTokens: 10)
+        #expect(server.seenCompletions.last?["model"] == "fake")
     }
 }
 
@@ -87,6 +104,7 @@ struct CometAPIFinanceTests {
     private func withComet(_ script: [FakeLLMServer.Turn] = [], _ body: (FakeLLMServer) async throws -> Void) async throws {
         let app = h.app
         let server = try FakeLLMServer(script: script)
+        server.modelID = "qwen3.5-27b"
         let oldProvider = app.provider
         app.actionRegistryOverride = h.registry
         h.registry.approval.presenter = { _ in true }
@@ -133,6 +151,8 @@ struct CometAPIFinanceTests {
     }
 
     @Test func theKeyNeverLandsInTheSettings() async throws {
+        // A model chosen before CometAPI was fixed doesn't count.
+        h.app.settings.set("qwen3.5-35b-a3b", forKey: "cometAPIPreferredModel")
         try await withComet { _ in
             #expect(CometAPIToken.read(in: AppLibrary.current.url) == "sk-test-neutral")
             #expect(h.app.settings.string(forKey: "cometAPIApiKey") == nil)

@@ -532,7 +532,7 @@ private struct EmptyChatView: View {
         } else if app.connection == .connected {
             Text(app.provider == .kapitsa
                  ? "Kapitsa meldet kein aktives Modell."
-                 : app.provider == .cometAPI ? "CometAPI bietet kein Qwen-Modell an." : "Lade ein Modell in LM Studio, um loszulegen.")
+                 : app.provider == .cometAPI ? "CometAPI meldet Qwen 3.5 27B nicht." : "Lade ein Modell in LM Studio, um loszulegen.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textSecondary)
         }

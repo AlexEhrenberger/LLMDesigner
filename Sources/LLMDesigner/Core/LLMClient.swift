@@ -47,8 +47,9 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     /// The key lives in a file of its own, out of Git (`CometAPIToken`), not in the settings.
     var keepsTokenInFile: Bool { self == .cometAPI }
 
-    /// The model chosen until the person picks another one.
-    var defaultModel: String? { self == .cometAPI ? "qwen3.5-27b" : nil }
+    /// The one model this source always answers with, whatever a chat, run or caller asks for: CometAPI is Qwen 3.5
+    /// 27B and nothing else (the person's decision, 2026-11-21).
+    var fixedModel: String? { self == .cometAPI ? "qwen3.5-27b" : nil }
 }
 
 struct LMModel: Identifiable, Hashable, Decodable, Sendable {
@@ -299,6 +300,7 @@ struct LLMClient: Sendable {
             let stream_options = StreamOptions()
         }
 
+        let model = provider.fixedModel ?? model
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -384,6 +386,7 @@ struct LLMClient: Sendable {
         orderedSchema: (name: String, json: String)? = nil
     ) async throws -> String {
         if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: nil) }
+        let model = provider.fixedModel ?? model
         // Where the server can't hold the model to a schema, the schema goes into the prompt instead.
         let promptSchema = provider.constrainsToSchema ? nil : orderedSchema?.json ?? jsonSchema.flatMap { schema in
             (try? JSONSerialization.data(withJSONObject: schema.schema, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) }
@@ -599,29 +602,21 @@ struct LLMClient: Sendable {
             throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
         }
         let ids = (try? JSONDecoder().decode(ListResponse.self, from: data).data.map(\.id)) ?? []
-        return Self.cometModels(from: ids)
+        return try Self.cometModels(from: ids)
     }
 
-    /// The Qwen chat models among CometAPI's ids (no image makers), the default first; if the list says nothing
-    /// usable, the default alone, so the chat at least tries it.
-    static func cometModels(from ids: [String]) -> [LMModel] {
-        let chat = ids.filter { id in
-            let lower = id.lowercased()
-            return lower.contains("qwen") && !lower.contains("image") && !lower.contains("tts") && !lower.contains("embedding")
+    /// Only the fixed model, never the several hundred others CometAPI offers. A list that doesn't name it says the
+    /// model is gone; one that can't be read says nothing, and the chat tries.
+    static func cometModels(from ids: [String]) throws -> [LMModel] {
+        let fixed = LLMProvider.cometAPI.fixedModel ?? ""
+        guard ids.isEmpty || ids.contains(fixed) else {
+            throw LLMError.server("CometAPI bietet „\(fixed)“ nicht mehr an.")
         }
-        let preferred = LLMProvider.cometAPI.defaultModel ?? ""
-        let ordered = (chat.contains(preferred) || chat.isEmpty ? [preferred] : []) + chat.filter { $0 != preferred }.sorted()
-        var seen = Set<String>()
-        return ordered.filter { seen.insert($0).inserted }.map { id in
-            let lower = id.lowercased()
-            // Qwen 3.5 and the omni and VL models read pictures; the coder models don't.
-            let vision = lower.contains("qwen3.5") || lower.contains("omni") || lower.contains("-vl")
-            return LMModel(
-                id: id, type: vision ? "vlm" : "llm", publisher: "CometAPI", state: "loaded",
-                maxContextLength: LMModel.cometContextLength, loadedContextLength: LMModel.cometContextLength,
-                capabilities: ["tool_use"], contextBudget: LMModel.cometContextBudget
-            )
-        }
+        return [LMModel(
+            id: fixed, type: "vlm", publisher: "CometAPI", state: "loaded",
+            maxContextLength: LMModel.cometContextLength, loadedContextLength: LMModel.cometContextLength,
+            capabilities: ["tool_use"], contextBudget: LMModel.cometContextBudget
+        )]
     }
 
     // MARK: - Private

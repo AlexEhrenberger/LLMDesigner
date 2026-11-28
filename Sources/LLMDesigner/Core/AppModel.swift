@@ -167,7 +167,7 @@ final class AppModel {
             explicitModelChoice = false
             endpoint = settings.string(forKey: Keys.endpoint(of: provider)) ?? provider.defaultEndpoint
             apiKey = Self.storedKey(of: provider, in: settings)
-            preferredModelId = settings.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
+            preferredModelId = provider.fixedModel ?? settings.string(forKey: Keys.preferredModel(of: provider))
             setConnection(.connecting)
             scheduleRefresh()
         }
@@ -752,7 +752,7 @@ final class AppModel {
         speechRate = defaults.object(forKey: Keys.speechRate) as? Double ?? 0.5
         conversationPause = defaults.object(forKey: Keys.conversationPause) as? Double ?? Self.defaultConversationPause
         webReaderFallback = defaults.object(forKey: Keys.webReaderFallback) as? Bool ?? true
-        preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
+        preferredModelId = provider.fixedModel ?? defaults.string(forKey: Keys.preferredModel(of: provider))
         newChatThinking = defaults.bool(forKey: Keys.thinkingDefault)
         newChatMemory = defaults.string(forKey: Keys.memoryDefault).map(MemoryLevel.init(stored:)) ?? .off
         newChatContextLength = (defaults.object(forKey: Keys.contextDefault) as? Int).flatMap { ContextChoice.lengths.contains($0) ? $0 : nil }
