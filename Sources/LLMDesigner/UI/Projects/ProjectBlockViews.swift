@@ -184,42 +184,51 @@ private struct ProjectTodoRow: View {
                     app.projects.change(projectID, "Fälligkeit ändern", undo: undoManager) { $0.updateTodo(todoID) { $0.due = date } }
                 }
             }
-            if hovering {
-                Menu {
-                    Button("Verknüpfen …", systemImage: "link") { linking = true }
-                    if todo.link != nil {
-                        Button("Verknüpfung lösen", systemImage: "xmark") {
-                            app.projects.change(projectID, "Verknüpfung lösen", undo: undoManager) { $0.updateTodo(todoID) { $0.link = nil } }
-                        }
-                    }
-                    Divider()
-                    Button("ToDo löschen", systemImage: "trash", role: .destructive) {
-                        app.projects.change(projectID, "ToDo löschen", undo: undoManager) { project in
-                            for index in project.todoLists.indices { project.todoLists[index].todos.removeAll { $0.id == todoID } }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textTertiary)
-                        .frame(width: 18, height: 18)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .popover(isPresented: $linking, arrowEdge: .bottom) {
-                    ProjectRefPicker { ref in
-                        app.projects.change(projectID, "ToDo verknüpfen", undo: undoManager) { $0.updateTodo(todoID) { $0.link = ref } }
-                    }
-                    .environment(app)
-                }
+            // Always in the hierarchy, only faded out: removing the menu when the hover ends would
+            // also close it, because opening the menu itself ends the hover.
+            Menu {
+                menuItems
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 18, height: 18)
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .popover(isPresented: $linking, arrowEdge: .bottom) {
+                ProjectRefPicker { ref in
+                    app.projects.change(projectID, "ToDo verknüpfen", undo: undoManager) { $0.updateTodo(todoID) { $0.link = ref } }
+                }
+                .environment(app)
+            }
+            .opacity(hovering || linking ? 1 : 0)
+            .allowsHitTesting(hovering)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Theme.hover : .clear))
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .contextMenu { menuItems }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        let todoID = todo.id
+        Button("Verknüpfen …", systemImage: "link") { linking = true }
+        if todo.link != nil {
+            Button("Verknüpfung lösen", systemImage: "xmark") {
+                app.projects.change(projectID, "Verknüpfung lösen", undo: undoManager) { $0.updateTodo(todoID) { $0.link = nil } }
+            }
+        }
+        Divider()
+        Button("ToDo löschen", systemImage: "trash", role: .destructive) {
+            app.projects.change(projectID, "ToDo löschen", undo: undoManager) { project in
+                for index in project.todoLists.indices { project.todoLists[index].todos.removeAll { $0.id == todoID } }
+            }
+        }
     }
 }
 
