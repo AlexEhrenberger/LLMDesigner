@@ -39,9 +39,13 @@ struct FinanceImportSummary: Sendable {
 extension AppModel {
     // MARK: Opening
 
-    func openFinanceStudio(_ command: FinanceStudioCommand? = nil) {
+    /// `account`: the account to show (from the sidebar); without one the one open last.
+    func openFinanceStudio(_ command: FinanceStudioCommand? = nil, account: UUID? = nil) {
         closeDocument()
         showChats()
+        if let account { selectFinanceAccount(account) }
+        financeAccounts.materializeCurrent()
+        bindFinanceAccount()
         finance.loadIfNeeded()
         if let command { financeStudioCommand = command }
         financeStudioOpen = true
@@ -50,6 +54,66 @@ extension AppModel {
     func closeFinanceStudio() {
         finance.saveAll()
         financeStudioOpen = false
+    }
+
+    // MARK: Accounts
+
+    /// From the sidebar: the account opens in FinanceStudio.
+    func selectFinanceAccount(fromSidebar id: UUID) {
+        guard !(financeStudioOpen && financeAccounts.currentID == id) else { return }
+        openFinanceStudio(account: id)
+    }
+
+    /// Makes another account the open one: what is waiting is written first, then its own files are read.
+    func selectFinanceAccount(_ id: UUID) {
+        guard id != financeAccounts.currentID, financeAccounts.account(id) != nil else { return }
+        finance.saveAll()
+        financeAccounts.select(id)
+        finance = FinanceLibrary(folder: financeAccounts.folder(of: id))
+        bindFinanceAccount()
+        finance.loadIfNeeded()
+    }
+
+    /// The sidebar learns a new name or bank of the open account as soon as it is typed.
+    func bindFinanceAccount() {
+        let id = financeAccounts.currentID
+        finance.onAccountChange = { [weak self] account in
+            MainActor.assumeIsolated { self?.financeAccounts.noteName(account.name, bank: account.bank, of: id) }
+        }
+    }
+
+    /// A new account with the categories and rules of the open one, opened at once.
+    @discardableResult
+    func newFinanceAccount(name: String = "Neues Konto", open: Bool = true) throws -> FinanceAccountEntry {
+        finance.loadIfNeeded()
+        let made = try financeAccounts.add(name: name, state: finance.state)
+        if open { openFinanceStudio(account: made.id) } else { selectFinanceAccount(made.id) }
+        return made
+    }
+
+    func renameFinanceAccount(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if id == financeAccounts.currentID {
+            finance.changeState { $0.account.name = name }
+        } else {
+            try? financeAccounts.renameClosed(id, to: name)
+        }
+    }
+
+    /// The account's folder goes to the Trash; ⌘Z brings it back. The open account changes to another one first;
+    /// the last account stays.
+    func deleteFinanceAccount(_ id: UUID, undo undoManager: UndoManager? = nil) throws {
+        guard financeAccounts.accounts.count > 1, financeAccounts.account(id) != nil else { return }
+        if id == financeAccounts.currentID, let other = financeAccounts.accounts.first(where: { $0.id != id }) {
+            selectFinanceAccount(other.id)
+        }
+        guard let trashed = try financeAccounts.trash(id) else { return }
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: financeAccounts) { list in
+            MainActor.assumeIsolated { try? list.restore(id, from: trashed) }
+        }
+        undoManager.setActionName("Konto löschen")
     }
 
     // MARK: Import

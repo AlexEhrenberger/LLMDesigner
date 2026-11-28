@@ -259,6 +259,14 @@ extension WriterTextView {
             items.append(item("Frage zur Markierung …", "questionmark.bubble", .askAboutSelection))
         } else {
             items.append(item("KI-Cursor hierher setzen", "character.cursor.ibeam", .placeCursorHere))
+            let shown = isAICursorShown
+            let visibility = ClosureMenuItem(title: shown ? "KI-Cursor ausblenden" : "KI-Cursor zeigen") { [weak self] in
+                guard let self else { return }
+                self.setAICursorShown(!shown)
+                if !shown { self.scrollRangeToVisible(NSRange(location: self.aiCursorLocation, length: 0)) }
+            }
+            visibility.image = NSImage(systemSymbolName: shown ? "eye.slash" : "eye", accessibilityDescription: nil)
+            items.append(visibility)
             items.append(item("KI hier weiterschreiben lassen", "sparkles", .continueHere))
             items.append(item("Dokument auf Rechtschreibung prüfen", "textformat.abc.dottedunderline", .check(.language)))
             items.append(item("Dokument auf Plausibilität prüfen", "checkmark.seal", .check(.plausibility)))

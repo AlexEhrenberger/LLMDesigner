@@ -7,22 +7,62 @@ import Foundation
 extension AppModel {
     // MARK: Opening
 
-    func openResearchStudio(showing id: UUID? = nil, new: Bool = false) {
+    static let researchLastKey = "researchLast"
+
+    /// `showing`: the research to open; `new` makes one; without either the one open last comes back.
+    func openResearchStudio(showing id: UUID? = nil, new: Bool = false, overview: Bool = false) {
         closeDocument()
         showChats()
         research.loadIfNeeded()
         if new {
             let made = newResearch(open: false)
+            selectedResearchID = made.id
             researchStudioCommand = ResearchStudioCommand(research: made.id)
-        } else if let id {
+        } else if let id, research.research(id) != nil {
+            selectedResearchID = id
             researchStudioCommand = ResearchStudioCommand(research: id)
+            noteSidebarActivity(id)
+        } else if overview {
+            selectedResearchID = nil
+        } else if selectedResearchID == nil {
+            selectedResearchID = settings.string(forKey: Self.researchLastKey).flatMap(UUID.init(uuidString:)).flatMap { research.research($0)?.id }
         }
         researchStudioOpen = true
     }
 
+    /// From the sidebar: the research opens in Rechercherista.
+    func selectResearch(_ id: UUID) {
+        guard !(researchStudioOpen && selectedResearchID == id) else { return }
+        openResearchStudio(showing: id)
+    }
+
     func closeResearchStudio() {
         research.saveAll()
+        if let selectedResearchID { settings.set(selectedResearchID.uuidString, forKey: Self.researchLastKey) }
         researchStudioOpen = false
+    }
+
+    func renameResearch(_ id: UUID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard research.research(id)?.title != title else { return }
+        research.records.update(id) { $0.title = title }
+    }
+
+    func moveResearch(_ id: UUID, to folderID: Folder.ID?, reveal: Bool = true) {
+        guard let item = research.research(id), item.folderID != folderID else { return }
+        research.records.update(id, touch: false) { $0.folderID = folderID }
+        if reveal, let folderID { expandFolder(folderID) }
+    }
+
+    func moveResearchToNewFolder(_ id: UUID) {
+        moveResearch(id, to: createFolder(for: .chats))
+    }
+
+    /// Stops it and puts it in the Trash; ⌘Z brings it back.
+    func deleteResearch(_ id: UUID, undo undoManager: UndoManager? = nil) {
+        stopResearch(id)
+        research.records.delete(id, label: "Recherche löschen", undo: undoManager)
+        if selectedResearchID == id { selectedResearchID = nil }
     }
 
     /// A new research; from a chat it remembers the chat and, if the chat read private files, searches only
@@ -36,7 +76,9 @@ extension AppModel {
         if let chatID, let chat = chat(chatID) {
             made.restricted = WebToolGuard.ChatEvidence(messages: chat.messages).hasReadPersonaFiles
         }
+        made.folderID = newChatFolderID
         let added = research.records.add(made)
+        if let folder = added.folderID { expandFolder(folder) }
         if open { openResearchStudio(showing: added.id) }
         return added
     }

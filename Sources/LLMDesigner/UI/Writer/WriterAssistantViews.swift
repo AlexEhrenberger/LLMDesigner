@@ -326,23 +326,25 @@ private struct CursorChip: View {
         Menu {
             Button("An meinen Cursor setzen", systemImage: "character.cursor.ibeam") {
                 guard let textView = assistant.textView else { return }
-                textView.placeAICursor(at: textView.selectedRange().location)
-                textView.onStateChange?()
+                textView.placeAICursor(at: textView.selectedRange().location, show: true)
             }
             Button("Ans Dokumentende", systemImage: "arrow.down.to.line") {
                 guard let textView = assistant.textView else { return }
-                textView.placeAICursor(at: textView.textStorage?.length ?? 0)
-                textView.onStateChange?()
+                textView.placeAICursor(at: textView.textStorage?.length ?? 0, show: true)
             }
             Button("Zum KI-Cursor scrollen", systemImage: "scope") {
                 guard let textView = assistant.textView else { return }
+                textView.setAICursorShown(true)
                 textView.scrollRangeToVisible(NSRange(location: textView.aiCursorLocation, length: 0))
+            }
+            Button(state.isAICursorShown ? "KI-Cursor ausblenden" : "KI-Cursor zeigen", systemImage: state.isAICursorShown ? "eye.slash" : "eye") {
+                assistant.textView?.setAICursorShown(!state.isAICursorShown)
             }
         } label: {
             Chip(symbol: "character.cursor.ibeam", text: text, accent: false)
         }
         .quickMenu()
-        .help("Hier schreibt die KI. Rechtsklick im Text: „KI-Cursor hierher setzen“")
+        .help("Hier schreibt die KI. Der KI-Cursor erscheint, während sie schreibt; Rechtsklick im Text: „KI-Cursor hierher setzen“ oder „KI-Cursor zeigen“")
     }
 
     private var text: String {

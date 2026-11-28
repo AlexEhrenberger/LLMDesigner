@@ -1,6 +1,6 @@
 # Finance-Actions
 
-FinanceStudio: ein Konto, seine Buchungen, Kategorien, Gruppen ähnlicher Posten und die Planung (Einkommen, Fixkosten, Ausgabeprojekte, Sparziele). Speicherformat: [Speicherformate › FinanceStudio](../speicherformate.md#financestudio).
+FinanceStudio: mehrere Konten (jede Action außer `finance.accounts.*` arbeitet auf dem **geöffneten**), seine Buchungen, Kategorien, Gruppen ähnlicher Posten und die Planung (Einkommen, Fixkosten, Ausgabeprojekte, Sparziele). Speicherformat: [Speicherformate › FinanceStudio](../speicherformate.md#financestudio).
 
 **Sicherheit.** Alles, was Beträge oder Buchungen zeigt, liest **private Daten** (B) und ist über MCP gesperrt. Empfänger und Verwendungszweck schreiben Banken und Händler; was sie zeigt, liest zugleich **Fremdes** (A). Ein Lauf, der Buchungen gelesen hat, fragt deshalb vor allem, was nach außen wirkt oder zerstört, und außerhalb der Oberfläche fragen `finance.transaction.list`, `finance.groups.list`, `finance.recurring.list` und `finance.import.csv` jedes Mal (A und B zugleich, wie `chat.document.read`). `finance.overview` und `finance.plan.read` zeigen nur Zahlen und eigene Einträge (B). Kategorien, Planung und Buchungen von Hand anlegen ist eine lokale Änderung ohne Lesen.
 
@@ -10,6 +10,9 @@ Beträge gehen als Zahl in Euro hinein (`--amount -54.20`), Ausgaben negativ; in
 |---|---|---|---|
 | `finance.overview` | Kontostand, Einnahmen, Ausgaben und Umbuchungen eines Zeitraums und was der Plan im Monat frei lässt | read | `financeRead` (B) |
 | `finance.account.update` | Ändert Name, Bank, Inhaber, IBAN oder Währung des Kontos | write | `.localWrite` |
+| `finance.accounts.list` | Listet die Konten; `open` ist das geöffnete | read | `financeRead` (B) |
+| `finance.accounts.create` | Legt ein weiteres Konto mit den Kategorien und Regeln des geöffneten an und öffnet es | write | `.localWrite` |
+| `finance.accounts.select` | Macht ein Konto zum geöffneten, auf Wunsch auch in der App (`open`) | write | `.localWrite` |
 | `finance.balance.set` | Gleicht den Kontostand ab: so viel stand am Ende des Tages auf dem Konto | write | `.localWrite` |
 | `finance.transaction.list` | Buchungen nach Zeitraum, Richtung, Kategorie, Gruppe oder Suche, neueste zuerst, mit Summen | read | `financeForeignRead` (A, B) |
 | `finance.transaction.add` | Trägt eine Buchung von Hand ein | write | `.localWrite` |

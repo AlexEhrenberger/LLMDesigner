@@ -18,6 +18,7 @@ struct RootView: View {
         }
         .background(WindowGlass())
         .overlay(alignment: .top) { ActionFlashBadge() }
+        .overlay { VaultActivityOverlay(text: session.vaultActivity) }
         .overlay(alignment: .top) { GitNoticeBar().animation(.smooth(duration: 0.25), value: app.git.notice) }
         .ignoresSafeArea()
         .background(WindowConfigurator())
@@ -98,7 +99,9 @@ struct RootView: View {
                         LearningStudioScreen()
                             .transition(.opacity)
                     } else if app.financeStudioOpen {
+                        // Another account is a fresh screen: its period, filter and selection start anew.
                         FinanceStudioScreen()
+                            .id(app.financeAccounts.currentID)
                             .transition(.opacity)
                     } else if app.gitStudioOpen {
                         GitStudioScreen()
@@ -238,5 +241,29 @@ private struct DissolveEffect: ViewModifier {
             .opacity(1 - amount)
             .blur(radius: 14 * amount)
             .scaleEffect(1 - 0.04 * amount)
+    }
+}
+
+/// Over the whole window while a Tresor is made, backed up or renamed: the library is closed meanwhile.
+private struct VaultActivityOverlay: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                VStack(spacing: 12) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundStyle(Theme.accent)
+                    Text(text)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    ProgressView().controlSize(.small)
+                }
+                .padding(28)
+            }
+            .transition(.opacity)
+        }
     }
 }

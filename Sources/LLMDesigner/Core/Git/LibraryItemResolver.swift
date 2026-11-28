@@ -140,7 +140,14 @@ struct LibraryItemResolver {
             if let id = uuid(second) { return (.course, id, "Lernen/\(id)/kurs.json") }
             return (.learning, "Lernen", "Lernen/lernen.json")
         case "Finanzen":
-            // One item per month of bookings, so a commit says which months changed.
+            // Each account is a folder of its own; one item per month of bookings, so a commit says which months of
+            // which account changed.
+            if second == "Konten", parts.count > 2, let id = uuid(parts[2]) {
+                if parts.count > 4, parts[3] == "Buchungen" { return (.finance, path, path) }
+                let key = "Finanzen/Konten/\(id)"
+                return (.finance, key, "\(key)/finanzen.json")
+            }
+            // The layout before there were several accounts.
             if second == "Buchungen", parts.count > 2 { return (.finance, path, path) }
             return (.finance, "Finanzen", "Finanzen/finanzen.json")
         case "AgentSteps":
@@ -187,7 +194,7 @@ struct LibraryItemResolver {
         case .learning: fallback = "Lerneinstellungen"
         case .finance:
             let month = (path as NSString).lastPathComponent.replacingOccurrences(of: ".json", with: "")
-            fallback = place.key == "Finanzen" ? "Konto und Planung" : "Buchungen \(FinanceDay(month + "-01")?.monthTitle ?? month)"
+            fallback = place.mainPath?.hasSuffix("finanzen.json") == true ? "Konto und Planung" : "Buchungen \(FinanceDay(month + "-01")?.monthTitle ?? month)"
         case .designs: fallback = "Eigene Folien-Designs"
         case .library, .other: fallback = path
         default:

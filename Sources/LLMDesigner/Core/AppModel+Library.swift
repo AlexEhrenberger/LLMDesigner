@@ -73,6 +73,12 @@ extension AppModel {
             for podcast in podcasts.podcasts where podcast.folderID == id {
                 if includingContents { deletePodcast(podcast.id) } else { movePodcast(podcast.id, to: keepIn) }
             }
+            for note in notes.notes where note.folderID == id {
+                if includingContents { deleteNote(note.id) } else { moveNote(note.id, to: keepIn) }
+            }
+            for item in research.records.records where item.folderID == id {
+                if includingContents { deleteResearch(item.id) } else { moveResearch(item.id, to: keepIn) }
+            }
             for child in chatFolders where child.parentID == id {
                 if includingContents {
                     deleteFolder(child.id, includingContents: true)
@@ -127,7 +133,7 @@ extension AppModel {
     /// Top-level folders carry their subfolders as `children`.
     var chatFolderSections: [FolderSection<SidebarEntry>] {
         let query = chatSearchQuery
-        let all = (chats.map(SidebarEntry.chat) + documents.map(SidebarEntry.document) + podcasts.podcasts.map(SidebarEntry.podcast)).sorted { $0.updatedAt > $1.updatedAt }
+        let all = allSidebarEntries.sorted { $0.updatedAt > $1.updatedAt }
         let hits = sidebarEntries
         let topIDs = Set(chatFolders.filter { $0.parentID == nil }.map(\.id))
         func section(_ folder: Folder, children: [FolderSection<SidebarEntry>]) -> FolderSection<SidebarEntry>? {

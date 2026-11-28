@@ -97,13 +97,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A library double-clicked in the Finder (or dropped on the app icon) opens in place of the current one.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first(where: { $0.pathExtension == AppLibrary.fileExtension || AppLibrary.isLibrary($0) }) else { return }
+        guard let url = urls.first(where: { $0.pathExtension == AppLibrary.fileExtension || $0.pathExtension == LibraryVault.fileExtension || AppLibrary.isLibrary($0) }) else { return }
         Task { @MainActor in await LibrarySession.shared?.open(url) }
     }
 
     /// Coming back to the app: if the open library was moved or renamed in the Finder, it is followed.
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { @MainActor in LibrarySession.shared?.checkLibraryLocation() }
+    }
+
+    /// An open Tresor is written and locked before the app goes; everything else quits at once.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard let session = LibrarySession.shared, session.library.isEncrypted else { return .terminateNow }
+            session.closeForQuit { NSApp.reply(toApplicationShouldTerminate: true) }
+            return .terminateLater
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

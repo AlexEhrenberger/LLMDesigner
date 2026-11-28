@@ -141,8 +141,11 @@ private struct ChatList: View {
     @State private var pendingDelete: Chat?
     @State private var pendingDocumentDelete: WriterDocument?
     @State private var pendingPodcastDelete: Podcast?
+    @State private var pendingNoteDelete: Note?
+    @State private var pendingResearchDelete: Research?
     @State private var pendingFolderDelete: Folder?
     @State private var pendingProjectDelete: Project?
+    @State private var pendingCollectionDelete: CollectionDeletion?
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -154,7 +157,7 @@ private struct ChatList: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 1) {
-                ProjectSidebarSection { pendingProjectDelete = $0 }
+                CollectionsSidebarSection(onDeleteProject: { pendingProjectDelete = $0 }, onDelete: { pendingCollectionDelete = $0 })
                 if !sections.isEmpty {
                     SectionHeader(title: "Ordner")
                     ForEach(sections) { section in
@@ -198,7 +201,7 @@ private struct ChatList: View {
             return !ids.isEmpty || !folders.isEmpty
         }
         .overlay {
-            if sections.isEmpty && groups.isEmpty && stacks.isEmpty && app.projects.projects.isEmpty {
+            if sections.isEmpty && groups.isEmpty && stacks.isEmpty && !app.hasCollections {
                 Text(searching ? "Keine Treffer" : "Noch keine Chats")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.textTertiary)
@@ -226,6 +229,38 @@ private struct ChatList: View {
         } message: { project in
             Text("„\(project.displayTitle)“ kommt in den Papierkorb. Verknüpfte Chats, Dokumente, Notes und Romanwelten bleiben, wie sie sind.")
         }
+        .alert(pendingCollectionDelete?.title ?? "", isPresented: isPresent($pendingCollectionDelete), presenting: pendingCollectionDelete) { item in
+            Button("Löschen", role: .destructive) {
+                switch item {
+                case .learning(let studio): app.deleteLearningStudio(studio.id, undo: undoManager)
+                case .world(let world): app.deleteStoryWorld(world.id)
+                case .account(let account): try? app.deleteFinanceAccount(account.id, undo: undoManager)
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { item in
+            switch item {
+            case .learning(let studio):
+                let courses = app.learning.courses(ofSpace: studio.id).count
+                Text("„\(studio.displayName)“ wird mit seinen Disziplinen, Pausen und dem Studium entfernt" + (courses > 0 ? "; \(courses) \(courses == 1 ? "Kurs kommt" : "Kurse kommen") mit Karten und Material in den Papierkorb." : ".") + " ⌘Z holt es zurück.")
+            case .world(let world):
+                Text("„\(world.displayTitle)“ kommt mit allen Büchern, Elementen und Bildern in den Papierkorb.")
+            case .account(let account):
+                Text("„\(account.name)“ kommt mit allen Buchungen, Kategorien und der Planung in den Papierkorb; ⌘Z holt es zurück.")
+            }
+        }
+        .alert("Note löschen?", isPresented: isPresent($pendingNoteDelete), presenting: pendingNoteDelete) { note in
+            Button("Löschen", role: .destructive) { app.deleteNote(note.id, undo: undoManager) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { note in
+            Text("„\(note.displayTitle)“ kommt in den Papierkorb; ⌘Z holt es zurück. Dokumente, zu denen es gehört, bleiben, wie sie sind.")
+        }
+        .alert("Recherche löschen?", isPresented: isPresent($pendingResearchDelete), presenting: pendingResearchDelete) { item in
+            Button("Löschen", role: .destructive) { app.deleteResearch(item.id, undo: undoManager) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { item in
+            Text("„\(item.displayTitle)“ wird angehalten und kommt mit Quellen und Bericht in den Papierkorb; ⌘Z holt sie zurück.")
+        }
         .alert("Podcast löschen?", isPresented: isPresent($pendingPodcastDelete), presenting: pendingPodcastDelete) { podcast in
             Button("Löschen", role: .destructive) { app.deletePodcast(podcast.id, undo: undoManager) }
             Button("Abbrechen", role: .cancel) {}
@@ -244,11 +279,15 @@ private struct ChatList: View {
             let chats = app.chats.filter { $0.folderID == folder.id }.count
             let documents = app.documents.filter { $0.folderID == folder.id }.count
             let podcasts = app.podcasts.podcasts.filter { $0.folderID == folder.id }.count
+            let notes = app.notes.notes.filter { $0.folderID == folder.id }.count
+            let researches = app.research.records.records.filter { $0.folderID == folder.id }.count
             let subfolders = app.subfolders(of: folder.id).count
             let parts = [
                 chats > 0 ? "\(chats) \(chats == 1 ? "Chat" : "Chats")" : nil,
                 documents > 0 ? "\(documents) \(documents == 1 ? "Dokument" : "Dokumente")" : nil,
                 podcasts > 0 ? "\(podcasts) \(podcasts == 1 ? "Podcast" : "Podcasts")" : nil,
+                notes > 0 ? "\(notes) \(notes == 1 ? "Note" : "Notes")" : nil,
+                researches > 0 ? "\(researches) \(researches == 1 ? "Recherche" : "Recherchen")" : nil,
                 subfolders > 0 ? "\(subfolders) \(subfolders == 1 ? "Unterordner" : "Unterordner")" : nil,
             ].compactMap { $0 }
             let kept = folder.parentID != nil ? "Behaltenes kommt in den übergeordneten Ordner." : "Behaltenes erscheint wieder in der Liste, Unterordner werden zu Ordnern."
@@ -269,7 +308,7 @@ private struct ChatList: View {
             dragPrefix: SidebarDrag.chat,
             onDrop: { app.moveSidebarItem($0, to: folder.id) },
             onFolderDrop: isSub ? nil : { app.moveFolder($0, into: folder.id) },
-            emptyHint: "Leer – Chats oder Dokumente hierher ziehen",
+            emptyHint: "Leer – Chats, Dokumente oder Notes hierher ziehen",
             menu: {
                 Button("Neuer Chat in diesem Ordner", systemImage: "square.and.pencil") {
                     app.newChat(inFolder: folder.id)
@@ -279,6 +318,9 @@ private struct ChatList: View {
                 }
                 Button("Neue Präsentation in diesem Ordner", systemImage: StudioApplication.presenter.symbol) {
                     app.newPresentation(inFolder: folder.id)
+                }
+                Button("Neues Note in diesem Ordner", systemImage: StudioApplication.notes.symbol) {
+                    app.newNoteInSidebar(folderID: folder.id)
                 }
                 if !isSub {
                     Button("Neuer Unterordner", systemImage: "folder.badge.plus") { app.createFolder(for: .chats, parent: folder.id) }
@@ -321,7 +363,93 @@ private struct ChatList: View {
         case .chat(let chat): row(for: chat, in: folder, indent: indent ?? self.indent(in: folder))
         case .document(let document): row(for: document, in: folder, indent: indent ?? self.indent(in: folder))
         case .podcast(let podcast): row(for: podcast, in: folder, indent: indent ?? self.indent(in: folder))
+        case .note(let note): row(for: note, in: folder, indent: indent ?? self.indent(in: folder))
+        case .research(let item): row(for: item, in: folder, indent: indent ?? self.indent(in: folder))
         }
+    }
+
+    private func row(for note: Note, in folder: Folder?, indent: CGFloat) -> some View {
+        let progress = note.progress
+        return SidebarRow(
+            id: note.id,
+            title: note.displayTitle,
+            isSelected: app.notesStudioOpen && app.selectedNoteID == note.id,
+            indent: indent,
+            dragPayload: SidebarDrag.payload(SidebarDrag.chat, note.id),
+            onSelect: { app.selectNote(note.id) },
+            onRename: { app.renameNote(note.id, to: $0) },
+            leading: {
+                Image(systemName: StudioApplication.notes.symbol)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(folder?.color?.color ?? Theme.accent.opacity(0.85))
+                    .frame(width: 18)
+                    .help(note.owners.first.flatMap { app.noteOwnerTitle($0) }.map { "Note zu „\($0)“" } ?? "Note")
+            },
+            trailing: {
+                if progress.total > 0 {
+                    NoteMiniRing(progress: progress, size: 14)
+                        .help("\(progress.percent) % – \(progress.label)")
+                }
+            },
+            menu: {
+                if let owner = note.owners.first, app.noteOwnerTitle(owner) != nil {
+                    Button("\(app.noteOwnerKind(owner)) öffnen", systemImage: app.noteOwnerSymbol(owner)) { app.openNoteOwner(owner) }
+                    Divider()
+                }
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = note.id }
+                MoveToFolderMenu(
+                    folders: app.chatFolders,
+                    current: note.folderID,
+                    onMove: { app.moveNote(note.id, to: $0) },
+                    onNewFolder: { app.moveNoteToNewFolder(note.id) }
+                )
+                Divider()
+                Button("Löschen", systemImage: "trash", role: .destructive) { pendingNoteDelete = note }
+            }
+        )
+    }
+
+    private func row(for item: Research, in folder: Folder?, indent: CGFloat) -> some View {
+        SidebarRow(
+            id: item.id,
+            title: item.displayTitle,
+            isSelected: app.researchStudioOpen && app.selectedResearchID == item.id,
+            indent: indent,
+            dragPayload: SidebarDrag.payload(SidebarDrag.chat, item.id),
+            onSelect: { app.selectResearch(item.id) },
+            onRename: { app.renameResearch(item.id, to: $0) },
+            leading: {
+                Image(systemName: StudioApplication.research.symbol)
+                    .font(.system(size: 11))
+                    .foregroundStyle(folder?.color?.color ?? Theme.accent.opacity(0.85))
+                    .frame(width: 18)
+                    .help("Recherche (Rechercherista) · \(item.phase.label)")
+            },
+            trailing: { ResearchStatusBadge(research: item, progress: app.research.progress[item.id]) },
+            menu: {
+                if item.phase.isRunning || app.research.queue.contains(item.id) {
+                    Button("Anhalten", systemImage: "stop.circle") { app.stopResearch(item.id) }
+                } else if item.phase != .fertig, !item.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(item.nodes.isEmpty ? "Starten" : "Fortsetzen", systemImage: "play.circle") { app.startResearch(item.id) }
+                }
+                if !item.report.isEmpty {
+                    Button("Bericht öffnen", systemImage: "doc.text") {
+                        app.openResearchStudio(showing: item.id)
+                        app.researchStudioCommand = ResearchStudioCommand(research: item.id, tab: .report)
+                    }
+                }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = item.id }
+                MoveToFolderMenu(
+                    folders: app.chatFolders,
+                    current: item.folderID,
+                    onMove: { app.moveResearch(item.id, to: $0) },
+                    onNewFolder: { app.moveResearchToNewFolder(item.id) }
+                )
+                Divider()
+                Button("Löschen", systemImage: "trash", role: .destructive) { pendingResearchDelete = item }
+            }
+        )
     }
 
     private func row(for podcast: Podcast, in folder: Folder?, indent: CGFloat) -> some View {
@@ -1137,6 +1265,8 @@ private struct LibraryMenu: View {
                     } label: {
                         if session.library.isAt(entry.url) {
                             Label(entry.name, systemImage: "checkmark")
+                        } else if entry.isVault {
+                            Label(entry.isAvailable ? entry.name : "\(entry.name) (nicht verfügbar)", systemImage: "lock.fill")
                         } else {
                             Text(entry.isAvailable ? entry.name : "\(entry.name) (nicht verfügbar)")
                         }
@@ -1150,6 +1280,16 @@ private struct LibraryMenu: View {
             Divider()
             Button("„\(session.library.name)“ umbenennen …", systemImage: "pencil") { session.renameLibrary() }
             Button("Im Finder zeigen", systemImage: "magnifyingglass") { session.revealInFinder() }
+            Divider()
+            if session.library.isEncrypted {
+                Section("Tresor (AES-256)") {
+                    Button("Sicherung anlegen …", systemImage: "externaldrive.badge.icloud") { session.backUpVault() }
+                    Button("Passwort ändern …", systemImage: "key") { session.changeVaultPassword() }
+                    Button("Unverschlüsselte Kopie anlegen …", systemImage: "lock.open") { session.exportPlainCopy() }
+                }
+            } else {
+                Button("Als Tresor verschlüsseln …", systemImage: "lock.shield") { session.encryptLibrary() }
+            }
             let others = session.recent.filter { !session.library.isAt($0.url) }
             if !others.isEmpty {
                 Menu("Aus der Liste entfernen") {
@@ -1160,7 +1300,7 @@ private struct LibraryMenu: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "books.vertical.fill")
+                Image(systemName: session.library.isEncrypted ? "lock.fill" : "books.vertical.fill")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 16)
@@ -1188,7 +1328,9 @@ private struct LibraryMenu: View {
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }
         .onAppear { session.refreshRecent() }
-        .help("Bibliothek: \(session.library.url.path)\nChats, Dokumente, Personas, Skills und Einstellungen liegen getrennt in jeder Bibliothek.")
+        .help(session.library.isEncrypted
+              ? "Tresor: \(session.library.location.path)\nDie Bibliothek ist mit AES-256 verschlüsselt und nur in LLM Designer lesbar, solange sie offen ist."
+              : "Bibliothek: \(session.library.url.path)\nChats, Dokumente, Personas, Skills und Einstellungen liegen getrennt in jeder Bibliothek.")
     }
 }
 
@@ -1301,32 +1443,38 @@ private struct SidebarFooter: View {
     }
 }
 
-// MARK: Projects
+// MARK: Collections
 
-/// The category "Projekte" above the folders: every project page with its own symbol and colour. A chat or document
-/// dragged onto a project is linked to it; it stays where it is in the list.
-private struct ProjectSidebarSection: View {
+/// The category "Collections" above the folders: project pages, Learning Studios, novel worlds and accounts – the
+/// bigger things that hold many others. A chat or document dragged onto a project is linked to it; it stays where it
+/// is in the list.
+private struct CollectionsSidebarSection: View {
     @Environment(AppModel.self) private var app
-    /// The alert lives on the list: an alert hung on an EmptyView inside a LazyVStack is never rendered.
-    let onDelete: (Project) -> Void
+    /// The alerts live on the list: an alert hung on an EmptyView inside a LazyVStack is never rendered.
+    let onDeleteProject: (Project) -> Void
+    let onDelete: (CollectionDeletion) -> Void
 
     var body: some View {
         let query = app.chatSearchQuery
         let projects = app.projects.projects.filter { $0.matches(query) }
+        let studios = app.learning.isInUse ? app.learning.spaces.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) } : []
+        let worlds = app.stories.worlds.filter { query.isEmpty || $0.displayTitle.localizedStandardContains(query) }
+        let accounts = app.financeAccounts.accounts.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.bank.localizedStandardContains(query) }
+        let count = projects.count + studios.count + worlds.count + accounts.count
         let collapsed = app.projectsSectionCollapsed && query.isEmpty
-        if !app.projects.projects.isEmpty || query.isEmpty {
+        if count > 0 || query.isEmpty {
             HStack(spacing: 6) {
                 Button {
                     withAnimation(.snappy(duration: 0.2)) { app.projectsSectionCollapsed.toggle() }
                 } label: {
                     HStack(spacing: 5) {
-                        Text("Projekte")
+                        Text("Collections")
                             .font(.system(size: 11.5, weight: .semibold))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 8.5, weight: .bold))
                             .rotationEffect(.degrees(collapsed ? 0 : 90))
-                        if collapsed, !projects.isEmpty {
-                            Text("\(projects.count)")
+                        if collapsed, count > 0 {
+                            Text("\(count)")
                                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         }
                     }
@@ -1334,11 +1482,28 @@ private struct ProjectSidebarSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(collapsed ? "Projekte zeigen" : "Projekte einklappen")
+                .help(collapsed ? "Collections zeigen" : "Collections einklappen")
                 Spacer(minLength: 0)
-                IconButton(systemName: "plus", help: "Neues Projekt", size: 11, frameSize: 20) {
-                    app.searchText = ""
-                    app.newProject()
+                IconMenu(systemName: "plus", help: "Neues Projekt, Learning Studio, Romanwelt oder Konto", size: 11, frameSize: 20) {
+                    Button("Neues Projekt", systemImage: Project.sidebarSymbol) {
+                        app.searchText = ""
+                        app.newProject()
+                    }
+                    Button("Neues Learning Studio", systemImage: StudioApplication.learning.symbol) {
+                        app.searchText = ""
+                        let studio = app.newLearningStudio()
+                        app.renamingID = studio.id
+                    }
+                    Button("Neue Romanwelt", systemImage: StudioApplication.stories.symbol) {
+                        app.searchText = ""
+                        let world = app.newStoryWorld()
+                        app.renamingID = world.id
+                    }
+                    Button("Neues Konto", systemImage: StudioApplication.finance.symbol) {
+                        app.searchText = ""
+                        if let account = try? app.newFinanceAccount() { app.renamingID = account.id }
+                    }
+                    .disabled(app.financeLocked)
                 }
             }
             .padding(.leading, 10)
@@ -1347,9 +1512,18 @@ private struct ProjectSidebarSection: View {
             .padding(.bottom, 2)
             if !collapsed {
                 ForEach(projects) { project in
-                    ProjectSidebarRow(project: project) { onDelete(project) }
+                    ProjectSidebarRow(project: project) { onDeleteProject(project) }
                 }
-                if projects.isEmpty && query.isEmpty {
+                ForEach(studios) { studio in
+                    LearningStudioSidebarRow(studio: studio) { onDelete(.learning(studio)) }
+                }
+                ForEach(worlds) { world in
+                    StoryWorldSidebarRow(world: world) { onDelete(.world(world)) }
+                }
+                ForEach(accounts) { account in
+                    FinanceAccountSidebarRow(account: account) { onDelete(.account(account)) }
+                }
+                if count == 0 && query.isEmpty {
                     Button {
                         app.newProject()
                     } label: {
@@ -1370,6 +1544,166 @@ private struct ProjectSidebarSection: View {
                 }
             }
         }
+    }
+}
+
+/// What a delete in Collections asks about.
+enum CollectionDeletion: Identifiable {
+    case learning(LearningSpace)
+    case world(StoryWorld)
+    case account(FinanceAccountEntry)
+
+    var id: UUID {
+        switch self {
+        case .learning(let studio): studio.id
+        case .world(let world): world.id
+        case .account(let account): account.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .learning: "Learning Studio löschen?"
+        case .world: "Romanwelt löschen?"
+        case .account: "Konto löschen?"
+        }
+    }
+}
+
+/// One Learning Studio ("Studium", "Sprachen"): its garden opens in Learning Studio.
+private struct LearningStudioSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    let studio: LearningSpace
+    let onDelete: () -> Void
+
+    var body: some View {
+        let isOnly = app.learning.spaces.count <= 1
+        SidebarRow(
+            id: studio.id,
+            title: studio.displayName,
+            isSelected: app.learningStudioOpen && app.learning.currentSpaceID == studio.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { app.selectLearningStudio(studio.id) },
+            onRename: { app.renameLearningStudio(studio.id, to: $0) },
+            leading: {
+                Image(systemName: studio.symbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(studio.color.color)
+                    .frame(width: 18)
+                    .help("Learning Studio")
+            },
+            trailing: { EmptyView() },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.openLearningStudio(studio: studio.id) }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = studio.id }
+                Menu("Symbol", systemImage: studio.symbol) {
+                    ForEach(LearningSpace.symbols, id: \.self) { symbol in
+                        Button { app.learning.updateSpace(studio.id) { $0.symbol = symbol } } label: { Label(symbol, systemImage: symbol) }
+                    }
+                }
+                Menu("Farbe", systemImage: "paintpalette") {
+                    ForEach(FolderColor.allCases, id: \.self) { color in
+                        Button { app.learning.updateSpace(studio.id) { $0.color = color } } label: {
+                            Label { Text(color.name) } icon: { Image(nsImage: color.swatch) }
+                        }
+                    }
+                }
+                Divider()
+                Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
+                    .disabled(isOnly)
+            }
+        )
+        .help("Learning Studio „\(studio.displayName)“: Garten, Kurse, Karten und Studium")
+    }
+}
+
+/// One novel world: it opens in Stories Studio.
+private struct StoryWorldSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    let world: StoryWorld
+    let onDelete: () -> Void
+
+    var body: some View {
+        SidebarRow(
+            id: world.id,
+            title: world.displayTitle,
+            isSelected: app.storiesStudioOpen && app.storiesWorldID == world.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { app.selectStoryWorld(world.id) },
+            onRename: { app.renameStoryWorld(world.id, to: $0) },
+            leading: {
+                Image(systemName: StudioApplication.stories.symbol)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.accent.opacity(0.85))
+                    .frame(width: 18)
+                    .help("Romanwelt (Stories Studio)")
+            },
+            trailing: {
+                if !world.books.isEmpty {
+                    Text("\(world.books.count)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .help(world.books.count == 1 ? "1 Buch" : "\(world.books.count) Bücher")
+                }
+            },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.selectStoryWorld(world.id) }
+                Button("Podcast daraus erzeugen", systemImage: StudioApplication.podcast.symbol) { app.newPodcast(about: .story(world: world.id, part: nil)) }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = world.id }
+                Divider()
+                Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+        )
+    }
+}
+
+/// One account of FinanceStudio. While the model runs outside this Mac, FinanceStudio stays shut, and so does the row.
+private struct FinanceAccountSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    let account: FinanceAccountEntry
+    let onDelete: () -> Void
+
+    var body: some View {
+        let locked = app.financeLocked
+        SidebarRow(
+            id: account.id,
+            title: account.name,
+            isSelected: app.financeStudioOpen && app.financeAccounts.currentID == account.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { if !locked { app.selectFinanceAccount(fromSidebar: account.id) } },
+            onRename: { app.renameFinanceAccount(account.id, to: $0) },
+            leading: {
+                Image(systemName: locked ? "lock.fill" : StudioApplication.finance.symbol)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(locked ? Theme.textTertiary : Theme.accent.opacity(0.85))
+                    .frame(width: 18)
+                    .help(locked ? FinanceFirewall.reason : "Konto (FinanceStudio)")
+            },
+            trailing: {
+                // While FinanceStudio is shut, the row shows no more than a name (a screen glance must not learn the bank).
+                if !account.bank.isEmpty, !locked {
+                    Text(account.bank)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 70, alignment: .trailing)
+                }
+            },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.selectFinanceAccount(fromSidebar: account.id) }
+                    .disabled(locked)
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = account.id }
+                Divider()
+                Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
+                    .disabled(app.financeAccounts.accounts.count <= 1)
+            }
+        )
     }
 }
 

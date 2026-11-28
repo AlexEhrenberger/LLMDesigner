@@ -149,6 +149,8 @@ struct Note: Identifiable, Hashable, Sendable {
     /// Documents, presentations, novel worlds and their parts this note belongs to. Empty: a note of its own.
     var owners: [NoteOwner] = []
     var todos: [NoteTodo] = []
+    /// The folder of the sidebar it sits in, next to chats and documents; nil: outside every folder.
+    var folderID: Folder.ID?
     var createdAt = Date()
     var updatedAt = Date()
 
@@ -185,7 +187,7 @@ struct Note: Identifiable, Hashable, Sendable {
 
 extension Note: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, titel, anzeige, text, gehoertZu, todos, erstellt, geaendert
+        case id, titel, anzeige, text, gehoertZu, todos, ordner, erstellt, geaendert
     }
 
     init(from decoder: Decoder) throws {
@@ -197,6 +199,7 @@ extension Note: Codable {
         text = c.lenient(.text, "")
         owners = c.lenient(.gehoertZu, [Lenient<NoteOwner>]()).compactMap(\.value)
         todos = c.lenient(.todos, [Lenient<NoteTodo>]()).compactMap(\.value)
+        folderID = c.lenient(.ordner, UUID?.none)
         createdAt = c.lenient(.erstellt, Date())
         updatedAt = c.lenient(.geaendert, createdAt)
     }
@@ -209,6 +212,7 @@ extension Note: Codable {
         if !text.isEmpty { try c.encode(text, forKey: .text) }
         if !owners.isEmpty { try c.encode(owners, forKey: .gehoertZu) }
         try c.encode(todos, forKey: .todos)
+        try c.encodeIfPresent(folderID, forKey: .ordner)
         try c.encode(createdAt, forKey: .erstellt)
         try c.encode(updatedAt, forKey: .geaendert)
     }

@@ -318,6 +318,18 @@ extension AppModel {
         }
     }
 
+    /// The person's note on a memory and its symbol (nil: the topic's own).
+    func updateThalamusMemory(_ id: ThalamusMemory.ID, of personaID: Persona.ID, context: String? = nil, symbol: String?? = nil) {
+        changeThalamus(of: personaID) { library in
+            guard let index = library.memories?.firstIndex(where: { $0.id == id }) else { return }
+            if let context {
+                let trimmed = context.trimmingCharacters(in: .whitespacesAndNewlines)
+                library.memories?[index].context = trimmed.isEmpty ? nil : trimmed
+            }
+            if let symbol { library.memories?[index].symbol = symbol }
+        }
+    }
+
     func deleteThalamusMemory(_ id: ThalamusMemory.ID, of personaID: Persona.ID) {
         changeThalamus(of: personaID) { $0.memories?.removeAll { $0.id == id } }
     }

@@ -7,12 +7,13 @@ mermaid: true
 
 [← Übersicht](index.md) · [Architektur](architektur.md) · [Code-Führer](code.md) · [Speicherformate](speicherformate.md)
 
-Das Fenster hat drei Bereiche: links die **Seitenleiste** (Chats, Dokumente, Präsentationen, Podcasts in Ordnern; Skills; Personas), in der Mitte die **Arbeitsfläche** (Chat oder eine der Anwendungen), rechts ein **Panel** (Inhaltsverzeichnis, Lesezeichen, Quellen – oder der Power-Zugriff). Wird das Fenster schmal, klappen die Seitenleisten weg und legen sich bei Bedarf über den Inhalt.
+Das Fenster hat drei Bereiche: links die **Seitenleiste** (oben die **Collections**, darunter Chats, Dokumente, Präsentationen, Podcasts, Notes und Recherchen in Ordnern; Skills; Personas), in der Mitte die **Arbeitsfläche** (Chat oder eine der Anwendungen), rechts ein **Panel** (Inhaltsverzeichnis, Lesezeichen, Quellen – oder der Power-Zugriff). Wird das Fenster schmal, klappen die Seitenleisten weg und legen sich bei Bedarf über den Inhalt.
 
 ```mermaid
 flowchart LR
     subgraph Links["Seitenleiste"]
-        C["Chats · Dokumente · Präsentationen · Podcasts"]
+        CO["Collections: Projekte · Learning Studios · Romanwelten · Konten"]
+        C["Chats · Dokumente · Präsentationen · Podcasts · Notes · Recherchen"]
         S["Skills"]
         P["Personas"]
     end
@@ -31,19 +32,24 @@ flowchart LR
         DN["Notes dieses Dokuments"]
         PW["Power-Zugriff"]
     end
-    C --> CH & W & PR & PO
+    C --> CH & W & PR & PO & NO
+    CO --> PJ & ST
     Mitte <-->|"Text ziehen"| PW
 ```
 
 ## Neu anlegen
 
-Das Stift-Symbol oben in der Seitenleiste (und in den Titelleisten, wenn die Seitenleiste zu ist) öffnet ein Menü: **Neuer Chat** und alle Applikationen – Writer Studio (neues Dokument), Citation Studio, Presenter Studio (neue Präsentation), Stories Studio, Notes, PodcastStudio (neuer Podcast) und Projekt (neue Projektseite). Darunter „Präsentation aus Dokument …“.
+Das Stift-Symbol oben in der Seitenleiste (und in den Titelleisten, wenn die Seitenleiste zu ist) öffnet ein Menü: **Neuer Chat** und alle Applikationen – Writer Studio (neues Dokument), Citation Studio, Presenter Studio (neue Präsentation), Stories Studio, Note (neue ToDo-Liste), PodcastStudio (neuer Podcast), Rechercherista (neue Recherche) und Projekt (neue Projektseite). Darunter „Präsentation aus Dokument …“.
+
+**Collections** heißt die Kategorie über den Ordnern (früher „Projekte“). Dort steht, was viele andere Dinge zusammenhält: jedes **Projekt**, jedes **Learning Studio** (etwa „Studium“ und „Sprachen“), jede **Romanwelt** von Stories Studio und jedes **Konto** von FinanceStudio, jeweils mit eigenem Symbol. Ein Klick öffnet es im passenden Studio; das Plus legt ein neues Projekt, Learning Studio, eine Romanwelt oder ein Konto an; Rechtsklick benennt um oder löscht (ein Learning Studio und ein Konto bleiben immer übrig). Solange CometAPI die Quelle ist, sind die Konten gesperrt.
+
+**Notes und Recherchen** stehen wie Chats, Dokumente, Präsentationen und Podcasts in der Seitenleiste: nach Datum, in Ordnern (hineinziehen oder „In Ordner verschieben“), in der Suche und in den automatischen Stapeln. Ein Klick öffnet sie im Notes-Studio bzw. in Rechercherista; die Studios selbst haben keine eigene Liste mehr, ohne Auswahl zeigen sie eine Übersicht aller Notes bzw. Recherchen. Der Power-Zugriff zeigt sie wie bisher.
 
 **Ordner** haben eine zweite Ebene: „Neuer Unterordner“ im Menü eines Ordners, oder einen Ordner auf einen anderen ziehen. Ein Unterordner, der nach draußen gezogen wird, kommt wieder nach oben. Löscht man einen Unterordner und behält den Inhalt, wandert er in den Ordner darüber.
 
 Was in keinem Ordner liegt, steht normal nach Datum. Das Stapel-Symbol neben der Suche schaltet auf **automatisches Stapeln** (eigenes Symbol, kein Ordner; nichts lässt sich hineinziehen):
 
-- **Nach Typen**: Dokumente, Präsentationen und Chats getrennt.
+- **Nach Typen**: Dokumente, Präsentationen, Chats, Podcasts, Notes und Recherchen getrennt.
 - **Nach Relevanz**: „Gerade in Arbeit“ (an drei Tagen der letzten zwei Wochen oder zwei der letzten drei geöffnet oder geändert), „Ab und zu“ (letzter Monat), „Ruht seit Wochen“ (bis ein halbes Jahr), „Seit Ewigkeiten unberührt“.
 - **Nach Themen**: Das Modell sortiert nach Inhalt (Titel und ein kurzer Anfang). Es läuft im Leerlauf – drei Minuten ohne Eingabe am Mac, kein anderer Auftrag, höchstens alle 15 Minuten – und sortiert dann nur Neues ein; „Jetzt aufräumen“ und „Alle Themen neu bilden“ stehen im Menü. Ein Themenstapel lässt sich umbenennen oder als echter Ordner anlegen.
 
@@ -119,6 +125,8 @@ Tastenkürzel und Ein/Aus stehen in den Einstellungen unter „Suchleiste“ und
 
 Eine Persona hat Profilbild, Beschreibung und eigene Dateien. Mit eingeschaltetem **Thalamus** ordnet ein neutraler Modellaufruf jede Nachricht ein (Kategorie, bis zu drei Gefühle je Seite mit Stärke, Merkwürdigkeit). Wenn der Chat ruht, werden die Eindrücke pro Kategorie zu **Erinnerungen** und einem **Profil** verdichtet; passende Erinnerungen fließen in spätere Antworten ein.
 
+Jede Erinnerung hat ein **Symbol**, das zu ihrem Thema passt (Studium → Doktorhut, Roman → Bücher, Gesundheit → Arzttasche …); ein Klick darauf wählt ein anderes. Unter dem Inhalt lässt sich jede Erinnerung **kontextualisieren**: ein eigenes Feld für deine Worte, etwa „Diese Erinnerung behandelt meinen Roman und ist fiktiv“. Die Persona liest den Kontext immer zusammen mit der Erinnerung („Dazu hat dein Gegenüber angemerkt: …“), und die Verdichtung sieht ihn auch und behält ihn.
+
 ```mermaid
 flowchart LR
     M["Nachricht"] --> E["Eindruck<br/>(Kurzzeit)"]
@@ -137,7 +145,7 @@ Ein WYSIWYG-Textverarbeitungsprogramm auf Markdown-Basis:
 - Struktur: Kapitel, Überschriften, Listen, Zitate, Trennlinien, Seitenumbrüche, Inhaltsverzeichnis (formal oder dynamisch von der KI), Lesezeichen, Kommentare, Fußnoten (⌥⌘F; im Editor eine hochgestellte Nummer, im PDF unten auf der Seite).
 - Objekte: Bilder (auch von Draw Things generiert), Tabellen mit **Formeln** (SUMME, MITTELWERT …), Sortieren und Diagrammen, Formeleditor mit Plots (Python/matplotlib), Zeichnungen, Mermaid-Diagramme, Kästen (Definition, Merksatz …) mit Textumfluss, zweispaltige Abschnitte, Code mit Hervorhebung und Flussdiagrammen (Python/SQL).
 - Seitenformate DIN A4, Taschenbuch, Normseite, eigene Formate, Kopf- und Fußzeilen.
-- **KI im Dokument**: eine Eingabeleiste mit eigenem KI-Cursor (schreiben, umformulieren, ausformulieren, Fragen beantworten), Rechtschreib- und Plausibilitätsprüfung, Inhaltsanalyse mit Mermaid-Diagrammen.
+- **KI im Dokument**: eine Eingabeleiste mit eigenem KI-Cursor (schreiben, umformulieren, ausformulieren, Fragen beantworten), Rechtschreib- und Plausibilitätsprüfung, Inhaltsanalyse mit Mermaid-Diagrammen. Der **KI-Cursor** ist unsichtbar, bis die KI schreibt; dann erscheint er und verschwindet am Ende wieder. Im Kontextmenü („KI-Cursor zeigen“, „KI-Cursor hierher setzen“) oder im Cursor-Chip der Leiste macht man ihn sichtbar und setzt ihn; sobald man selbst wieder tippt, verschwindet er (Pfeiltasten und Kurzbefehle lassen ihn stehen). Dasselbe gilt auf den Folien im Presenter Studio.
 - Audio: Diktat ins Dokument, Vorlesen mit Hervorhebung.
 - Export: PDF (über LaTeX/Tectonic), `.tex`, Markdown, Drucken.
 - **Code-Ansicht** (Reiter „Code“): das Markdown des Dokuments zum Bearbeiten (Änderungen gehen direkt ins Dokument) und das LaTeX des PDFs mit Vorschau. Das LaTeX lässt sich von Hand korrigieren und setzen (⌘↩); diese Änderungen gelten nur für das so gesicherte PDF, das Dokument bleibt, wie es ist. Meldet LaTeX einen Fehler, springt ein Knopf zur Zeile.
@@ -198,7 +206,8 @@ Ein **Note** ist eine ToDo-Liste mit Titel, einer Fortschrittsanzeige und freiem
 
 | Ort | Was | Erkennbar an |
 |---|---|---|
-| Notes (Studio) | alle Notes, links gruppiert: Allgemein, Zu Dokumenten, Zu Romanwelten | eigenes Studio im Neu-Menü und in der Menüleiste |
+| Seitenleiste | jedes Note neben Chats und Dokumenten, in Ordnern und in der Suche; der Ring rechts zeigt den Stand | Notes-Symbol in der Zeile |
+| Notes (Studio) | das in der Seitenleiste gewählte Note; ohne Auswahl alle Notes, gruppiert: Allgemein, Zu Dokumenten, Zu Romanwelten | Neu-Menü und Menüleiste |
 | Writer, Presenter: Checklisten-Symbol in der Titelleiste | **nur die Notes dieses Dokuments**, rechts im Panel; ein kleiner Ring am Symbol zeigt ihren Stand | Pin und „Gehört zu diesem Dokument“ im Kopf |
 | Stories Studio: Karte „Notes“ bei der Welt und jedem Buch, Akt, Kapitel, Abschnitt | **nur die Notes dieses Teils**, zum Aufklappen | Karte im Teil |
 | Power-Zugriff, Modul „Notes“ | **alle Notes**, die des offenen Dokuments oben | Blitz und „Alle Notes“ |
@@ -207,7 +216,7 @@ Ein Note gehört dem Dokument, in dessen Panel es angelegt wurde; „Vorhandenes
 
 ## Projekte
 
-Ein **Projekt** ist ein Dashboard für ein Vorhaben: Es verknüpft Chats, Dokumente, Präsentationen, Notes und Romanwelten (auch einzelne Teile und Figuren, Orte …), ohne sie zu verschieben. In der Seitenleiste steht über den Ordnern die Kategorie **Projekte** mit jedem Projekt, seinem eigenen Symbol in seiner Farbe und einem kleinen Fortschrittsring. Ein Chat oder Dokument, das man aus der Liste auf ein Projekt zieht, wird verknüpft und bleibt an seinem Platz. Ein neues Projekt (Plus in der Kategorie, Neu-Menü) beginnt mit einer Startseite.
+Ein **Projekt** ist ein Dashboard für ein Vorhaben: Es verknüpft Chats, Dokumente, Präsentationen, Notes und Romanwelten (auch einzelne Teile und Figuren, Orte …), ohne sie zu verschieben. In der Seitenleiste steht über den Ordnern die Kategorie **Collections** mit jedem Projekt, seinem eigenen Symbol in seiner Farbe und einem kleinen Fortschrittsring. Ein Chat oder Dokument, das man aus der Liste auf ein Projekt zieht, wird verknüpft und bleibt an seinem Platz. Ein neues Projekt (Plus in der Kategorie, Neu-Menü) beginnt mit einer Startseite.
 
 Das Projekt hat zwei Reiter:
 
@@ -271,9 +280,11 @@ Ein **Forschungsauftrag** an das lokale Modell, gründlicher als die Websuche im
 5. **Lücken**: Bei „gründlich“ und „sehr gründlich“ sucht es danach Folgefragen (Lücken, Widersprüche, fehlende Belege) und recherchiert auch diese.
 6. **Bericht**: Kurzfassung, Abschnitte, Einordnung und Widersprüche, offene Fragen; das Quellenverzeichnis schreibt die App selbst, damit jede Nummer auf eine echte Quelle zeigt.
 
-Die Recherche läuft im Hintergrund (eine nach der anderen), jeder Schritt wird gespeichert; angehalten geht sie dort weiter. Unter **Quellen** nimmt man Quellen an oder verwirft sie und lässt dann den Bericht neu schreiben. Aus dem Bericht wird mit einem Klick ein **Writer-Dokument**, eine **Präsentation** (über „Präsentation aus Dokument“), ein **Podcast** (der Bericht als Material) oder Fachquellen mit DOI/arXiv-Nummer kommen nach **Citation Studio**. Im Chat startet der Rechtsklick „Recherche dazu starten“ (die markierte Stelle oder die Nachricht) eine Recherche und wechselt nach Rechercherista; mit den Chat-Werkzeugen „Rechercherista“ kann das Modell es selbst (`research.start`, mit Rückfrage an dich). Kommt der Auftrag aus einem Chat, der private Persona-Dateien gelesen hat, sucht die Recherche nur in Wikipedia.
+Jede Recherche steht in der **Seitenleiste** neben Chats und Dokumenten, mit einem Ring, solange sie läuft, und einem Zeichen, wenn sie fertig ist oder auf deine Antwort wartet. Die Recherche läuft im Hintergrund (eine nach der anderen), jeder Schritt wird gespeichert; angehalten geht sie dort weiter. Unter **Quellen** nimmt man Quellen an oder verwirft sie und lässt dann den Bericht neu schreiben. Aus dem Bericht wird mit einem Klick ein **Writer-Dokument**, eine **Präsentation** (über „Präsentation aus Dokument“), ein **Podcast** (der Bericht als Material) oder Fachquellen mit DOI/arXiv-Nummer kommen nach **Citation Studio**. Im Chat startet der Rechtsklick „Recherche dazu starten“ (die markierte Stelle oder die Nachricht) eine Recherche und wechselt nach Rechercherista; mit den Chat-Werkzeugen „Rechercherista“ kann das Modell es selbst (`research.start`, mit Rückfrage an dich). Kommt der Auftrag aus einem Chat, der private Persona-Dateien gelesen hat, sucht die Recherche nur in Wikipedia.
 
 ## Learning Studio
+
+Eine Bibliothek kann **mehrere Learning Studios** haben – etwa eines für das Studium und eines für Sprachen. Jedes steht in den Collections der Seitenleiste, hat Namen, Symbol und Farbe, einen eigenen Garten mit Disziplinen und Kursen, eigene Lerneinstellungen, Pausen und ein eigenes Studium. Die Actions und der Chat beziehen sich auf das geöffnete (`learning.studios.list`, `learning.studios.select`); einen Kurs finden sie in allen.
 
 Die Startseite ist ein **Garten**: Jede **Disziplin** (Psychologie, Informatik …) ist ein Baum – Eiche, Kirschbaum, Ahorn, Birke, Kiefer oder Magnolie –, der vom Keimling zum großen Baum wächst. Blätter kommen mit gelernten Karten, **Blüten** mit regelmäßigem Lernen (Tage in Folge, Behaltensrate), **Früchte** mit abgeschlossenen Kursen und guten Abfragen. Der Himmel folgt der Tageszeit, die Bäume wiegen sich leicht. Unter dem Garten stehen die **Kurse** der gewählten Disziplin mit Fortschrittsring, Fälligen und Prüfungs-Countdown.
 
@@ -296,6 +307,8 @@ Die Startseite ist ein **Garten**: Jede **Disziplin** (Psychologie, Informatik �
 - **Chat**: Mit den Werkzeugen „Learning Studio“ kennt das Modell deinen Lernfortschritt (`learning.overview`, `learning.lesson.list`, `learning.test.list`), fragt dich Karten ab (`learning.due`, auch je Lektion, dann `learning.review`), legt Karten an oder plant eine Pause.
 
 ## FinanceStudio
+
+Ein FinanceStudio kann **mehrere Konten** führen (Girokonto, Tagesgeld, Gemeinschaftskonto …). Jedes Konto steht in den Collections der Seitenleiste und ist in sich abgeschlossen: eigene Buchungen, Kontostand, Planung, Kategorien und Regeln; ein neues beginnt mit den Kategorien und Regeln des geöffneten. Die Actions und der Chat beziehen sich auf das geöffnete Konto (`finance.accounts.list`, `finance.accounts.select`).
 
 Neu → **FinanceStudio** zeigt das Konto: oben den **Kontostand** in großen Ziffern, daneben Einnahmen, Ausgaben und Saldo des gewählten Zeitraums, darunter ein **Diagramm** und die **Tabelle** aller Buchungen.
 
@@ -365,3 +378,5 @@ sequenceDiagram
 ## Bibliotheken
 
 Alles – Chats, Dokumente, Bilder, Personas, Gedächtnis, Skills, Zitate, Romanwelten, Notes, Projekte, Podcasts, Einstellungen – liegt in einer **Bibliothek** (`Name.llmdlibrary`). Unten links wechselt man zwischen Bibliotheken; sie sehen nichts voneinander. Details: [Speicherformate](speicherformate.md).
+
+**Tresor**: Im Bibliotheksmenü unten links verschlüsselt „Als Tresor verschlüsseln …“ die ganze Bibliothek mit **AES-256**. Sie zieht in ein verschlüsseltes Disk-Image in einem Paket `Name.llmdtresor`; das unverschlüsselte Original kommt danach in den Papierkorb (leeren, damit der Klartext weg ist). Den Schlüssel leitet nur LLM Designer aus deinem Passwort ab: Außerhalb der App ist der Tresor nicht lesbar, auch der Finder öffnet ihn mit dem Passwort nicht. Beim Öffnen fragt die App nach dem Passwort; solange die Bibliothek offen ist, ist sie unsichtbar eingebunden, beim Wechseln oder Beenden wird sie wieder gesperrt. Im Menü stehen dann „Sicherung anlegen …“ (eine verschlüsselte Kopie, z. B. nach iCloud Drive), „Passwort ändern …“ und „Unverschlüsselte Kopie anlegen …“. Ein vergessenes Passwort lässt sich nicht wiederherstellen; kein Befehl, keine Action und kein Modell bekommt es je zu sehen.

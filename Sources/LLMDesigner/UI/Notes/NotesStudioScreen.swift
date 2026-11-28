@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// What the Notes studio shows.
+/// What the Notes studio shows besides the note chosen in the sidebar (`AppModel.selectedNoteID`).
 @MainActor
 @Observable
 final class NotesStudioModel {
-    var selectedID: UUID?
     var query = ""
     var focusTodo: UUID?
 }
 
-/// The groups of the list: notes of their own first, then those that belong to documents or novel worlds.
+/// The groups of the overview: notes of their own first, then those that belong to documents or novel worlds.
 enum NoteGroup: CaseIterable {
     case general, documents, stories
 
@@ -36,8 +35,9 @@ enum NoteGroup: CaseIterable {
     }
 }
 
-/// Notes: to-do lists with a picture of their progress. The list on the left has every note of the library; those
-/// that belong to a document or a novel world say so, and appear in that document's panel as well.
+/// Notes: to-do lists with a picture of their progress. Every note of the library is an entry of the sidebar, next to
+/// chats and documents; those that belong to a document or a novel world say so, and appear in that document's panel
+/// as well. Without a note chosen, the studio shows all of them.
 struct NotesStudioScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = NotesStudioModel()
@@ -48,39 +48,28 @@ struct NotesStudioScreen: View {
             NotesTopBar(model: model)
             if library.notes.isEmpty {
                 emptyState
-            } else {
-                HStack(spacing: 0) {
-                    NotesList(model: model)
-                        .frame(width: 270)
-                    Group {
-                        if let id = model.selectedID, library.note(id) != nil {
-                            NotesPage(noteID: id, model: model)
-                                .id(id)
-                        } else {
-                            Text("Wähle links ein Note.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Theme.textTertiary)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
+            } else if let id = app.selectedNoteID, library.note(id) != nil {
+                NotesPage(noteID: id, model: model)
+                    .id(id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            } else {
+                NotesOverview(model: model)
             }
         }
         .background(Theme.canvas)
         .onAppear {
             library.loadIfNeeded()
-            let last = app.settings.string(forKey: AppModel.notesLastNoteKey).flatMap(UUID.init(uuidString:))
-            model.selectedID = last.flatMap { library.note($0)?.id } ?? library.notes.first?.id
             take(app.notesStudioCommand)
         }
-        .onChange(of: model.selectedID) { _, id in app.settings.set(id?.uuidString, forKey: AppModel.notesLastNoteKey) }
+        .onChange(of: app.selectedNoteID) { _, id in
+            if let id { app.settings.set(id.uuidString, forKey: AppModel.notesLastNoteKey) }
+        }
         .onChange(of: app.notesStudioCommand) { _, command in take(command) }
     }
 
     private func take(_ command: NotesStudioCommand?) {
         guard let command else { return }
-        if let note = command.note { model.selectedID = note }
+        if let note = command.note { app.selectedNoteID = note }
         model.focusTodo = command.focusTodo
         app.notesStudioCommand = nil
     }
@@ -93,12 +82,12 @@ struct NotesStudioScreen: View {
             Text("Noch kein Note")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
-            Text("Ein Note ist eine ToDo-Liste mit Unter-ToDos und einer Anzeige, wie weit du bist – als Balken, Glas, Pflanze, Rakete …\nNotes können auch zu einem Dokument, einer Präsentation oder einem Kapitel deiner Romanwelt gehören.")
+            Text("Ein Note ist eine ToDo-Liste mit Unter-ToDos und einer Anzeige, wie weit du bist – als Balken, Glas, Pflanze, Rakete …\nNotes stehen in der Seitenleiste neben Chats und Dokumenten und können zu einem Dokument, einer Präsentation oder einem Kapitel deiner Romanwelt gehören.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             Button {
-                model.selectedID = app.newNote().id
+                app.newNoteInSidebar()
             } label: {
                 Label("Note anlegen", systemImage: "plus")
             }
@@ -126,6 +115,11 @@ private struct NotesTopBar: View {
                 NewItemMenu()
                     .padding(.trailing, 4)
             }
+            if app.selectedNoteID != nil {
+                IconButton(systemName: "square.grid.2x2", help: "Alle Notes", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                    app.selectedNoteID = nil
+                }
+            }
             Image(systemName: StudioApplication.notes.symbol)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.accent)
@@ -142,12 +136,12 @@ private struct NotesTopBar: View {
                     .fixedSize()
             }
             Spacer(minLength: 16)
-            if let id = model.selectedID, app.notes.note(id) != nil {
+            if let id = app.selectedNoteID, app.notes.note(id) != nil {
                 ProjectMembershipButton(ref: .note(id), label: "dieses Note")
             }
             IconButton(systemName: "plus", help: "Neues Note", size: 13, frameSize: Theme.titleBarControlSize) {
                 model.query = ""
-                model.selectedID = app.newNote().id
+                app.newNoteInSidebar()
             }
             PowerButton()
             IconButton(systemName: "xmark", help: "Notes schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
@@ -163,64 +157,64 @@ private struct NotesTopBar: View {
     }
 }
 
-// MARK: - List
+// MARK: - Overview
 
-private struct NotesList: View {
+/// All notes, in their groups, when none is chosen in the sidebar.
+private struct NotesOverview: View {
     @Environment(AppModel.self) private var app
     @Environment(\.undoManager) private var undoManager
     @Bindable var model: NotesStudioModel
 
     var body: some View {
         let shown = app.notes.notes.filter { $0.matches(model.query) }
-        VStack(spacing: 0) {
-            SearchField(text: $model.query, prompt: "Notes und ToDos durchsuchen")
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    ForEach(NoteGroup.allCases, id: \.self) { group in
-                        let notes = shown.filter { NoteGroup.of($0) == group }
-                        if !notes.isEmpty {
-                            HStack(spacing: 6) {
-                                Image(systemName: group.symbol)
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(group.title.uppercased())
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .tracking(0.4)
-                                Spacer(minLength: 0)
-                                Text("\(notes.count)")
-                                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                            }
-                            .foregroundStyle(Theme.textTertiary)
-                            .padding(.horizontal, 10)
-                            .padding(.top, group == .general ? 2 : 12)
-                            .padding(.bottom, 4)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Alle Notes")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer(minLength: 12)
+                    SearchField(text: $model.query, prompt: "Notes und ToDos durchsuchen")
+                        .frame(maxWidth: 260)
+                }
+                .padding(.bottom, 6)
+                ForEach(NoteGroup.allCases, id: \.self) { group in
+                    let notes = shown.filter { NoteGroup.of($0) == group }
+                    if !notes.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: group.symbol)
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(group.title.uppercased())
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .tracking(0.4)
+                            Text("\(notes.count)")
+                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        }
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 10)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 8)], alignment: .leading, spacing: 2) {
                             ForEach(notes) { note in
-                                NoteListRow(note: note, isSelected: model.selectedID == note.id) {
-                                    model.selectedID = note.id
-                                }
-                                .contextMenu {
-                                    Button("Note löschen", systemImage: "trash", role: .destructive) {
-                                        if model.selectedID == note.id { model.selectedID = nil }
-                                        app.notes.delete(note.id, undo: undoManager)
-                                        if model.selectedID == nil { model.selectedID = app.notes.notes.first?.id }
+                                NoteListRow(note: note) { app.selectNote(note.id) }
+                                    .contextMenu {
+                                        Button("Note löschen", systemImage: "trash", role: .destructive) {
+                                            app.deleteNote(note.id, undo: undoManager)
+                                        }
                                     }
-                                }
                             }
                         }
                     }
-                    if shown.isEmpty {
-                        Text("Kein Note passt zur Suche.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.textTertiary)
-                            .padding(12)
-                    }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 14)
+                if shown.isEmpty {
+                    Text("Kein Note passt zur Suche.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 8)
+                }
             }
+            .padding(24)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .glassColumn()
     }
 }
 
@@ -303,8 +297,7 @@ private struct NotesPage: View {
         .onAppear { DispatchQueue.main.async { model.focusTodo = nil } }
         .confirmationDialog("„\(app.notes.note(noteID)?.displayTitle ?? "")“ löschen?", isPresented: $confirmsDelete) {
             Button("Note löschen", role: .destructive) {
-                app.notes.delete(noteID, undo: undoManager)
-                model.selectedID = app.notes.notes.first?.id
+                app.deleteNote(noteID, undo: undoManager)
             }
         } message: {
             Text("Das Note kommt in den Papierkorb; ⌘Z holt es zurück. Dokumente, zu denen es gehört, bleiben, wie sie sind.")

@@ -86,6 +86,13 @@ CometAPI ist die einzige Quelle außerhalb dieses Macs. Solange sie gewählt ist
 
 Grenze: Text, den eine Person oder ein Programm über MCP selbst aus dem FinanceStudio kopiert und in einen Chat schreibt, kann die App nicht als Finanzdaten erkennen.
 
+### 4.6 Tresor (verschlüsselte Bibliothek)
+
+- Das Passwort eines Tresors geht nur durch die Passwortdialoge der App (`VaultPrompt`). Keine Action, kein `llmd`-Befehl, kein MCP-Werkzeug und kein Modell nimmt es entgegen oder gibt es aus; `library.open` auf einen Tresor öffnet den Dialog in der App.
+- Die Passphrase des Images ist aus dem Passwort abgeleitet (PBKDF2-HMAC-SHA256, 600 000 Runden, 32 Byte Salz je Tresor) und geht an `hdiutil` über die Standardeingabe, nie als Argument (die Prozessliste ist für andere sichtbar) und nie in Fehlermeldungen oder Protokolle. Sie bleibt nur im Speicher, solange der Tresor offen ist.
+- Das Image ist nur während der Sitzung eingebunden, unter dem temporären Ordner des Benutzers (Rechte 0700), mit `-nobrowse` und ohne Spotlight-Index. Schließen, Wechseln und Beenden hängen es aus; lässt es sich nicht wieder einbinden, öffnet die App eine andere Bibliothek, damit keine Daten unverschlüsselt an der Stelle des Images landen.
+- Verschlüsseln legt das Original erst in den Papierkorb, wenn die Kopie im Tresor Datei für Datei geprüft ist.
+
 ## 5. MCP
 
 - Der MCP-Client gilt als `fremd`: A ist immer gesetzt.

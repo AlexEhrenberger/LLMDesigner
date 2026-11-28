@@ -20,12 +20,20 @@ final class AppLibrary {
     let settings: LibrarySettings
     /// From `Bibliothek.json`; tells a moved or renamed library apart from others.
     let id: String?
+    /// The open Tresor the library lies in (`url` is then inside its mounted image); nil for a plain library.
+    let vault: VaultSession?
 
-    init(url: URL) {
+    init(url: URL, vault: VaultSession? = nil) {
         self.url = Self.normalized(url)
+        self.vault = vault
         settings = LibrarySettings(url: url.appendingPathComponent("Einstellungen.plist"))
         id = Self.id(at: url)
     }
+
+    /// Where the person finds the library: the Tresor package, or the library folder itself.
+    var location: URL { vault?.vault.url ?? url }
+
+    var isEncrypted: Bool { vault != nil }
 
     static func id(at url: URL) -> String? {
         guard let data = try? Data(contentsOf: url.appendingPathComponent(infoFileName)),
@@ -33,8 +41,8 @@ final class AppLibrary {
         return info["id"] as? String
     }
 
-    /// The name is the file name, so renaming in the Finder renames the library.
-    var name: String { Self.name(of: url) }
+    /// The name is the file name (of the Tresor, for an encrypted one), so renaming in the Finder renames the library.
+    var name: String { vault?.vault.name ?? Self.name(of: url) }
 
     static func name(of url: URL) -> String { url.deletingPathExtension().lastPathComponent }
 
@@ -43,7 +51,10 @@ final class AppLibrary {
         URL(fileURLWithPath: url.standardizedFileURL.path)
     }
 
-    func isAt(_ other: URL) -> Bool { url.path == Self.normalized(other).path }
+    func isAt(_ other: URL) -> Bool {
+        let path = Self.normalized(other).path
+        return url.path == path || vault?.vault.url.path == path
+    }
 
     /// A folder inside the library, created when it is missing.
     func folder(_ name: String) -> URL {
@@ -159,6 +170,8 @@ enum LibraryRegistry {
         let isAvailable: Bool
         var id: String { url.path }
         var name: String { AppLibrary.name(of: url) }
+        /// An encrypted library (a Tresor): opening it asks for the password.
+        var isVault: Bool { url.pathExtension == LibraryVault.fileExtension }
     }
 
     private static let recentKey = "recentLibraries"
@@ -175,7 +188,7 @@ enum LibraryRegistry {
             guard let resolved = resolve(item) else { return nil }
             let url = AppLibrary.normalized(resolved)
             guard seen.insert(url.path).inserted else { return nil }
-            return Entry(url: url, isAvailable: AppLibrary.isLibrary(url))
+            return Entry(url: url, isAvailable: AppLibrary.isLibrary(url) || LibraryVault.isVault(url))
         }
     }
 
@@ -200,7 +213,7 @@ enum LibraryRegistry {
         if let bookmark = item["bookmark"] as? Data {
             var stale = false
             if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale),
-               AppLibrary.isLibrary(url) {
+               AppLibrary.isLibrary(url) || LibraryVault.isVault(url) {
                 return url
             }
         }

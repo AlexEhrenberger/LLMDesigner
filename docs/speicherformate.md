@@ -39,10 +39,12 @@ flowchart LR
     L --> VO["Vorlagen/‹id›/<br/>vorlage.json, logo.png"]
     L --> RE["Recherchen/‹id›/<br/>recherche.json"]
     L --> LE["Lernen/<br/>lernen.json, ‹id›/kurs.json, ‹id›/Material/"]
-    L --> FI["Finanzen/<br/>finanzen.json, Buchungen/‹yyyy-MM›.json"]
+    L --> FI["Finanzen/Konten/‹id›/<br/>finanzen.json, Buchungen/‹yyyy-MM›.json"]
     L --> PD["Präsentationen/Designs/<br/>eigene CSS-Designs"]
     L --> AG["AgentSteps/<br/>Aufgaben/‹id›.json, Protokolle/‹id›.json"]
 ```
+
+Eine **verschlüsselte Bibliothek** (Tresor) liegt in einem Paket `Name.llmdtresor`, siehe [Tresor](#tresor).
 
 `ChatFolders.json` ist eine Liste von Ordnern (`id`, `name`, `color`, `isCollapsed`). Ein Unterordner hat `parentID`, die ID eines Ordners der obersten Ebene; tiefer geht es nicht. Fehlt der Eltern-Ordner, steht der Unterordner oben.
 
@@ -208,6 +210,7 @@ Zusätzliche Felder (seit 2026-11-07, alle optional): Eine Folie trägt `"ohnePl
        "unter": [{"id": "…", "text": "Gliederung", "erledigt": true}]},
       {"id": "…", "text": "Literatur", "erledigt": false, "zu": true, "unter": [ … ]}
     ],
+    "ordner": "…",
     "erstellt": "2026-11-11T09:00:00Z",
     "geaendert": "2026-11-11T09:30:00Z"
   }
@@ -216,6 +219,7 @@ Zusätzliche Felder (seit 2026-11-07, alle optional): Eine Folie trägt `"ohnePl
 
 | Schlüssel | Bedeutung |
 |---|---|
+| `ordner` | Ordner der Seitenleiste (aus `ChatFolders.json`), in dem das Note neben Chats und Dokumenten steht; fehlt: außerhalb aller Ordner |
 | `anzeige` | Fortschrittsanzeige: `balken`, `ringe`, `glas`, `pflanze`, `rakete`, `gipfel`, `akku`, `mond`, `pizza`, `schnecke`, `tacho`, `pixel`; Unbekanntes wird `balken` |
 | `gehoertZu` | Zugehörigkeiten: `dokument` (Writer-Dokument oder Präsentation) mit `id`; `romanwelt` mit `welt` und optional `teil` (ohne: die ganze Welt). Unbekannte Arten werden beim Lesen übergangen |
 | `todos`, `unter` | ToDos und ihre Unter-ToDos, beliebig tief |
@@ -427,10 +431,27 @@ Eine **Recherche** liegt in `Recherchen/<id>/recherche.json` (`{"format": 1, "re
 | `bericht` | Markdown mit Belegen [n] und Quellenverzeichnis |
 | `protokoll` | jede Suche und gelesene Seite |
 | `chat`, `nurWikipedia` | der Chat, aus dem sie kam; nur Wikipedia, weil er private Dateien gelesen hatte |
+| `ordner` | Ordner der Seitenleiste, in dem die Recherche neben Chats und Dokumenten steht; fehlt: außerhalb aller Ordner |
+
+Die zuletzt offene Recherche steht unter `researchLast` in den Einstellungen der Bibliothek.
 
 ## Learning Studio
 
-`Lernen/lernen.json` hält, was keinem Kurs gehört:
+Eine Bibliothek kann mehrere **Learning Studios** haben (etwa „Studium“ und „Sprachen“), jedes mit eigenem Garten, eigenen Einstellungen, Pausen und eigenem Studium. `Lernen/lernen.json` (Format 2) listet sie unter `lernstudios`; die Kurse liegen für alle gemeinsam in `Lernen/<id>/` und gehören über ihre Disziplin zu einem Studio. Ein Kurs ohne Disziplin hat `lernstudio` (die ID seines Studios); fehlt auch das, gehört er zum ersten. Welches Studio offen ist, steht unter `learningStudio` in den Einstellungen der Bibliothek.
+
+```json
+{
+  "format" : 2,
+  "lernstudios" : [
+    { "id" : "…", "name" : "Studium", "symbol" : "graduationcap", "farbe" : "blue", "erstellt" : "…",
+      "disziplinen" : [ … ], "einstellungen" : { … }, "pausen" : [ … ], "studium" : { … } },
+    { "id" : "…", "name" : "Sprachen", "symbol" : "character.bubble", "farbe" : "orange", "erstellt" : "…",
+      "disziplinen" : [ … ], "einstellungen" : { … }, "pausen" : [ ] }
+  ]
+}
+```
+
+Eine Datei im **Format 1** (bis November 2026) hatte die Schlüssel eines einzigen Studios oben; die App liest sie als erstes Studio „Learning Studio“ und schreibt sie sofort als Format 2. Was ein Studio enthält, sieht so aus (Format 1, ein Studio):
 
 ```json
 {
@@ -460,7 +481,7 @@ Eine **Recherche** liegt in `Recherchen/<id>/recherche.json` (`{"format": 1, "re
 | `module` | die belegten Module: `code` aus dem Studienablaufplan, `kurs` (ID des Kurses), `monat` (`yyyy-MM`, Monatsplan; fehlt: nicht eingeplant) |
 | `stundenplan` | Blöcke der Woche: `tag` 1 (Montag) bis 7, `von`/`bis` als `HH:mm`, `kurs` (fehlt: ohne Modul), `titel` |
 
-`bereich` ist `alles`, `disziplin` (mit `disziplin`) oder `kurs` (mit `kurs`); `ende` fehlt bei einer offenen Pause. Ist eine Pause vorbei, verschiebt die App alle Karten im Bereich, die ab `beginn` fällig waren, um ihre Länge und setzt `angewandt`.
+`bereich` ist `alles` (alle Kurse **dieses** Studios), `disziplin` (mit `disziplin`) oder `kurs` (mit `kurs`); `ende` fehlt bei einer offenen Pause. Ist eine Pause vorbei, verschiebt die App alle Karten im Bereich, die ab `beginn` fällig waren, um ihre Länge und setzt `angewandt`.
 
 Ein **Kurs** liegt in `Lernen/<id>/kurs.json` (`{"format": 1, "kurs": {…}}`), seine PDFs in `Lernen/<id>/Material/`:
 
@@ -477,6 +498,7 @@ Ein **Kurs** liegt in `Lernen/<id>/kurs.json` (`{"format": 1, "kurs": {…}}`), 
 | `ordner` | Ordner der Seitenleiste, in den die Erstellung die Dokumente des Kurses legt |
 | `erstellung` | Was die Erstellung je Lektion macht: `{zusammenfassung, karten, kartenJeAbschnitt, analyse, praesentation, moderatorenkarten}` |
 | `abgeschlossen` | Kurs abgeschlossen (trägt Früchte am Baum) |
+| `lernstudio` | nur ohne `disziplin`: das Learning Studio des Kurses |
 
 Karten und Material haben zusätzlich `lektion` (die ID ihrer Lektion; fehlt: der ganze Kurs).
 
@@ -484,7 +506,9 @@ Die **Lesenotizen** einer Lektion liegen in `Lernen/<kurs-id>/Lesenotizen/<lekti
 
 ## FinanceStudio
 
-`Finanzen/finanzen.json` hält alles außer den Buchungen. Beträge sind überall **ganze Cent** (`cent`), damit Summen tausender Buchungen auf den Cent stimmen; Tage sind `yyyy-MM-dd` ohne Uhrzeit.
+Jedes **Konto** ist ein eigener Ordner `Finanzen/Konten/<id>/` mit `finanzen.json` und `Buchungen/` – in sich abgeschlossen mit Kategorien, Regeln, Planung, Kontostand und Buchungen. Ein neues Konto beginnt mit den Kategorien und Regeln des geöffneten. Welches Konto offen ist, steht unter `financeAccount` in den Einstellungen der Bibliothek. Bis November 2026 gab es nur ein Konto direkt in `Finanzen/`; beim ersten Start zieht es in einen eigenen Ordner um (Umbenennen auf demselben Laufwerk, nichts wird kopiert).
+
+`finanzen.json` eines Kontos hält alles außer den Buchungen. Beträge sind überall **ganze Cent** (`cent`), damit Summen tausender Buchungen auf den Cent stimmen; Tage sind `yyyy-MM-dd` ohne Uhrzeit.
 
 ```json
 {
@@ -509,7 +533,7 @@ Die **Lesenotizen** einer Lektion liegen in `Lernen/<kurs-id>/Lesenotizen/<lekti
 - `intervall` ist `woechentlich`, `monatlich`, `vierteljaehrlich`, `halbjaehrlich` oder `jaehrlich`; `tag` der Tag im Monat. `gruppe` verbindet einen Eintrag mit seinen Buchungen: Sie zählen dann nicht zu den übrigen Ausgaben. `prioritaet` ist 1 (hoch), 2 (mittel) oder 3 (niedrig); ein gekauftes Projekt hat `erledigt: true`.
 - `verbergen: true` zeigt Beträge als Punkte.
 
-Die **Buchungen** liegen je Monat in `Finanzen/Buchungen/<yyyy-MM>.json`, damit ein Import alter Monate und Git nur die betroffenen Dateien ändern:
+Die **Buchungen** liegen je Monat in `Finanzen/Konten/<id>/Buchungen/<yyyy-MM>.json`, damit ein Import alter Monate und Git nur die betroffenen Dateien ändern:
 
 ```json
 {
@@ -525,6 +549,19 @@ Die **Buchungen** liegen je Monat in `Finanzen/Buchungen/<yyyy-MM>.json`, damit 
 `kategorie` steht nur an einer Buchung, der die Person selbst eine gegeben hat; sonst kommt sie aus der Gruppe oder den Stichworten und wird nie gespeichert, damit eine neue Regel sofort für alle gilt. `quelle` ist `manuell` oder `csv`. Zwei Buchungen mit gleichem Tag, Betrag, Empfänger und Anfang des Zwecks gelten beim Import als dieselbe, so oft sie schon da sind: Ein überlappender Export fügt nur Neues hinzu, zwei gleiche Kaffees an einem Tag bleiben zwei.
 
 Der **CSV-Import** erkennt Kodierung (UTF-8 oder Windows-1252), Trennzeichen, Zeilen vor der Kopfzeile und die Spalten an ihren Namen: Buchungstag/Datum (sonst Wertstellung), Betrag/Umsatz oder Soll und Haben (auch mit S/H-Spalte), Empfänger, Zahlungspflichtige*r (bei Eingängen), Verwendungszweck, Buchungstext, IBAN, Saldo, Währung. Dezimalkomma oder -punkt entscheidet die Mehrheit der Beträge.
+
+## Tresor
+
+Ein **Tresor** ist eine mit AES-256 verschlüsselte Bibliothek, für Sicherungen in iCloud oder auf Laufwerken, die andere lesen können. Er ist ein Paket `Name.llmdtresor` (Typ `app.llmdesigner.vault`) mit zwei Dingen:
+
+| Datei | Inhalt |
+|---|---|
+| `Tresor.json` | `{format, id, salt, rounds, created, encryption}` – nichts Geheimes; `salt` sind 32 Zufallsbytes (Base64), `rounds` die PBKDF2-Runden (600 000) |
+| `Bibliothek.sparsebundle` | ein verschlüsseltes macOS-Disk-Image (Sparse Bundle, AES-256, APFS), darin die Bibliothek `Name.llmdlibrary` mit allen Dateien wie gewohnt und `.metadata_never_index` |
+
+Das Passwort ist **nicht** die Passphrase des Images: Die App leitet daraus mit PBKDF2-HMAC-SHA256 und dem Salz 32 Bytes ab (als Hex die Passphrase). Deshalb öffnet auch der Finder das Image mit dem Passwort nicht; nur LLM Designer kann es. Solange die Bibliothek offen ist, ist das Image unter dem temporären Ordner des Benutzers eingebunden (`$TMPDIR/LLMDesigner-Tresor/<id>`, Rechte 0700, `-nobrowse`, nicht im Finder sichtbar); Schließen, Wechseln oder Beenden hängt es aus. Die Passphrase bleibt nur im Speicher (für das erneute Einbinden nach Umbenennen oder Sichern), nie auf der Platte, in einem Protokoll oder einer Action. Ein vergessenes Passwort lässt sich nicht wiederherstellen.
+
+Verschlüsseln kopiert die Bibliothek mit `ditto` in das Image, prüft Anzahl und Größe aller Dateien und legt erst dann das unverschlüsselte Original in den Papierkorb. Die Sicherung („Sicherung anlegen …“) hängt das Image kurz aus und kopiert das ganze Paket verschlüsselt an den gewählten Ort; iCloud lädt bei späteren Sicherungen nur geänderte 8-MB-Stücke hoch. `recentLibraries` merkt sich den Ort des Tresors, nicht den des Images.
 
 ## AgentSteps
 

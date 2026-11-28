@@ -39,38 +39,156 @@ struct TreeGrowth: Equatable, Sendable {
     var score = 0.0
 }
 
-/// Learning Studio's data: `Lernen/lernen.json` (disciplines, settings, pauses) and one folder per course
-/// (`Lernen/<id>/kurs.json` and `Material/`).
+/// Learning Studio's data: `Lernen/lernen.json` (the Learning Studios with their disciplines, settings, pauses and
+/// study programs) and one folder per course (`Lernen/<id>/kurs.json` and `Material/`). One studio is open at a time;
+/// `state` is that studio's, and everything that speaks of "the garden" (disciplines, pauses, the streak) means it.
+/// Courses of all studios stay one store, so a course is found by its id wherever it belongs.
 @MainActor
 @Observable
 final class LearningLibrary {
     let courses = RecordLibrary<LearningCourse>(store: RecordStore(directory: AppLibrary.current.folder("Lernen"), root: "kurs", layout: .folder("kurs")))
-    private(set) var state = LearningState()
+    private(set) var spaces: [LearningSpace]
+    /// The studio shown in Learning Studio; kept in the library's settings.
+    private(set) var currentSpaceID: UUID
     @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private var spacesLoaded = false
     @ObservationIgnored private var stateSave: Task<Void, Never>?
+    /// `lernen.json` was there when the library opened.
+    private var hasFile = false
+
+    static let currentSpaceKey = "learningStudio"
+
+    init() {
+        // Until `lernen.json` is read: one empty studio, so there is always one to show.
+        let first = LearningSpace(name: LearningSpace.defaultName)
+        spaces = [first]
+        currentSpaceID = first.id
+    }
 
     var stateURL: URL { courses.store.directory.appendingPathComponent("lernen.json") }
+
+    /// Only the studios (for the sidebar), not the courses with their cards.
+    func loadSpacesIfNeeded() {
+        guard !spacesLoaded else { return }
+        spacesLoaded = true
+        if let data = try? Data(contentsOf: stateURL) {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            if let loaded = try? decoder.decode(LearningFile.self, from: data), !loaded.spaces.isEmpty {
+                spaces = loaded.spaces
+                hasFile = true
+                // Format 1 becomes format 2 right away, so the first studio keeps its id from now on.
+                if loaded.wasMigrated { saveState() }
+            }
+        }
+        let stored = AppLibrary.current.settings.string(forKey: Self.currentSpaceKey).flatMap(UUID.init(uuidString:))
+        currentSpaceID = stored.flatMap { id in spaces.first { $0.id == id }?.id } ?? spaces[0].id
+    }
 
     func loadIfNeeded() {
         guard !isLoaded else { return }
         isLoaded = true
+        loadSpacesIfNeeded()
         courses.loadIfNeeded()
-        if let data = try? Data(contentsOf: stateURL) {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            if let loaded = try? decoder.decode(LearningState.self, from: data) { state = loaded }
-        }
         applyFinishedPauses()
     }
 
+    // MARK: Studios
+
+    /// Learning Studio was used in this library: the sidebar lists its studios only then.
+    var isInUse: Bool {
+        hasFile || spaces.count > 1 || spaces.contains { !$0.state.disciplines.isEmpty }
+    }
+
+    var currentSpace: LearningSpace { spaces.first { $0.id == currentSpaceID } ?? spaces[0] }
+
+    func space(_ id: UUID) -> LearningSpace? { spaces.first { $0.id == id } }
+
+    /// The open studio's disciplines, settings, pauses and study program.
+    var state: LearningState { currentSpace.state }
+
+    /// Changes the open studio.
     func changeState(_ change: (inout LearningState) -> Void) {
-        loadIfNeeded()
-        var copy = state
+        changeState(of: currentSpaceID, change)
+    }
+
+    func changeState(of spaceID: UUID, _ change: (inout LearningState) -> Void) {
+        loadSpacesIfNeeded()
+        guard let index = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
+        var copy = spaces[index].state
         change(&copy)
-        guard copy != state else { return }
-        state = copy
+        guard copy != spaces[index].state else { return }
+        spaces[index].state = copy
         scheduleStateSave()
     }
+
+    func selectSpace(_ id: UUID) {
+        loadSpacesIfNeeded()
+        guard space(id) != nil, id != currentSpaceID else { return }
+        currentSpaceID = id
+        AppLibrary.current.settings.set(id.uuidString, forKey: Self.currentSpaceKey)
+    }
+
+    @discardableResult
+    func addSpace(name: String, symbol: String = "leaf", color: FolderColor = .green) -> LearningSpace {
+        loadSpacesIfNeeded()
+        let space = LearningSpace(name: name, symbol: symbol, color: color)
+        spaces.append(space)
+        scheduleStateSave()
+        return space
+    }
+
+    /// Name, symbol and colour of a studio.
+    func updateSpace(_ id: UUID, _ change: (inout LearningSpace) -> Void) {
+        loadSpacesIfNeeded()
+        guard let index = spaces.firstIndex(where: { $0.id == id }) else { return }
+        var copy = spaces[index]
+        change(&copy)
+        copy.id = id
+        guard copy != spaces[index] else { return }
+        spaces[index] = copy
+        scheduleStateSave()
+    }
+
+    /// Takes a studio out of the list (its courses are the caller's business); the last one stays.
+    @discardableResult
+    func removeSpace(_ id: UUID) -> LearningSpace? {
+        loadSpacesIfNeeded()
+        guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = spaces.remove(at: index)
+        if currentSpaceID == id { selectSpace(spaces[min(index, spaces.count - 1)].id) }
+        scheduleStateSave()
+        return removed
+    }
+
+    /// Puts a removed studio back (undo).
+    func restoreSpace(_ space: LearningSpace, at index: Int? = nil) {
+        loadSpacesIfNeeded()
+        guard self.space(space.id) == nil else { return }
+        spaces.insert(space, at: min(index ?? spaces.count, spaces.count))
+        scheduleStateSave()
+    }
+
+    /// The studio a course belongs to: its discipline's, else its own, else the first.
+    func spaceID(of course: LearningCourse) -> UUID {
+        if let discipline = course.discipline, let owner = spaces.first(where: { $0.state.disciplines.contains { $0.id == discipline } }) {
+            return owner.id
+        }
+        if let studio = course.studio, space(studio) != nil { return studio }
+        return spaces[0].id
+    }
+
+    func space(of course: LearningCourse) -> LearningSpace { space(spaceID(of: course)) ?? spaces[0] }
+
+    /// The courses of the open studio.
+    var studioCourses: [LearningCourse] { courses(ofSpace: currentSpaceID) }
+
+    func courses(ofSpace spaceID: UUID) -> [LearningCourse] {
+        courses.records.filter { self.spaceID(of: $0) == spaceID }
+    }
+
+    /// The disciplines of every studio, for lists that cross them (the power access).
+    var allDisciplines: [LearningDiscipline] { spaces.flatMap(\.state.disciplines) }
 
     private func scheduleStateSave() {
         stateSave?.cancel()
@@ -88,7 +206,7 @@ final class LearningLibrary {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         do {
             try FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try encoder.encode(state).write(to: stateURL, options: .atomic)
+            try encoder.encode(LearningFile(spaces: spaces)).write(to: stateURL, options: .atomic)
         } catch {
             print("LLMDesigner: lernen.json konnte nicht gespeichert werden: \(error)")
         }
@@ -105,15 +223,25 @@ final class LearningLibrary {
     var settings: LearningSettings { state.settings }
     var scheduler: LearningScheduler { LearningScheduler(settings: state.settings) }
 
+    /// The settings that count for a course: those of its studio.
+    func settings(for course: LearningCourse) -> LearningSettings { space(of: course).state.settings }
+
+    func scheduler(forCourse courseID: UUID) -> LearningScheduler {
+        LearningScheduler(settings: course(courseID).map(settings(for:)) ?? settings)
+    }
+
+    /// A discipline of any studio (a course keeps its discipline's name wherever it is shown).
     func discipline(_ id: UUID?) -> LearningDiscipline? {
         guard let id else { return nil }
-        return state.disciplines.first { $0.id == id }
+        return state.disciplines.first { $0.id == id } ?? allDisciplines.first { $0.id == id }
     }
 
     func course(_ id: UUID) -> LearningCourse? { courses.record(id) }
 
+    /// The courses of a discipline; nil: those of the open studio without one.
     func courses(in discipline: UUID?) -> [LearningCourse] {
-        courses.records.filter { $0.discipline == discipline }.sorted { $0.createdAt < $1.createdAt }
+        let members = discipline == nil ? studioCourses.filter { $0.discipline == nil } : courses.records.filter { $0.discipline == discipline }
+        return members.sorted { $0.createdAt < $1.createdAt }
     }
 
     /// The folder of a course's files.
@@ -156,14 +284,15 @@ final class LearningLibrary {
 
     // MARK: Pauses
 
-    /// The pause a course is in right now, if any.
+    /// The pause a course is in right now, if any (a pause of its studio).
     func activePause(for course: LearningCourse, at date: Date = Date()) -> LearningPause? {
-        state.pauses.first { $0.isActive(at: date) && $0.covers(course) }
+        space(of: course).state.pauses.first { $0.isActive(at: date) && $0.covers(course) }
     }
 
+    /// The open studio's pauses that run now.
     var activePauses: [LearningPause] { state.pauses.filter { $0.isActive() } }
 
-    /// A pause from now (or `start`) until `end`, or open-ended.
+    /// A pause from now (or `start`) until `end`, or open-ended, in the open studio.
     @discardableResult
     func startPause(scope: LearningPause.Scope = .all, start: Date = Date(), end: Date? = nil, reason: String = "") -> LearningPause {
         let pause = LearningPause(start: start, end: end, scope: scope, reason: reason)
@@ -173,28 +302,32 @@ final class LearningLibrary {
 
     /// Ends a pause now: every card in its range that is due after its start moves on by its length.
     func endPause(_ id: UUID, at now: Date = Date()) {
-        guard let index = state.pauses.firstIndex(where: { $0.id == id }), !state.pauses[index].applied else { return }
-        var pause = state.pauses[index]
+        guard let space = spaces.first(where: { $0.state.pauses.contains { $0.id == id } }),
+              let index = space.state.pauses.firstIndex(where: { $0.id == id }), !space.state.pauses[index].applied else { return }
+        var pause = space.state.pauses[index]
         let end = min(pause.end ?? now, now)
         pause.end = max(pause.start, end)
-        apply(pause)
+        apply(pause, in: space.id)
         pause.applied = true
-        changeState { $0.pauses[index] = pause }
+        changeState(of: space.id) { $0.pauses[index] = pause }
     }
 
-    /// Pauses whose planned end has passed are applied when the library is opened.
+    /// Pauses whose planned end has passed are applied when the library is opened, in every studio.
     func applyFinishedPauses(now: Date = Date()) {
-        for pause in state.pauses where !pause.applied {
-            guard let end = pause.end, end <= now else { continue }
-            endPause(pause.id, at: end)
+        for space in spaces {
+            for pause in space.state.pauses where !pause.applied {
+                guard let end = pause.end, end <= now else { continue }
+                endPause(pause.id, at: end)
+            }
         }
     }
 
-    private func apply(_ pause: LearningPause) {
+    /// "Alles" is everything of the pause's studio, not of the others.
+    private func apply(_ pause: LearningPause, in spaceID: UUID) {
         guard let end = pause.end else { return }
         let shift = end.timeIntervalSince(pause.start)
         guard shift > 0 else { return }
-        for course in courses.records where pause.covers(course) {
+        for course in courses(ofSpace: spaceID) where pause.covers(course) {
             courses.update(course.id, touch: false) { course in
                 for index in course.cards.indices where course.cards[index].state != .new && course.cards[index].due >= pause.start {
                     course.cards[index].due = course.cards[index].due.addingTimeInterval(shift)
@@ -217,14 +350,15 @@ final class LearningLibrary {
         let introducedToday = all.filter { card in card.history.first.map { calendar.isDate($0.date, inSameDayAs: now) } ?? false }.count
         let active = lessonID.map { id in all.filter { $0.lesson == id } } ?? all
         let steps = active.filter { ($0.state == .learning || $0.state == .relearning) && $0.due <= now.addingTimeInterval(60) }.sorted { $0.due < $1.due }
+        let limits = settings(for: course)
         let reviews = active.filter { $0.state == .review && $0.due < endOfDay }.sorted { $0.due < $1.due }
-            .prefix(max(0, settings.reviewsPerDay - reviewedToday))
+            .prefix(max(0, limits.reviewsPerDay - reviewedToday))
         // New cards in the order of the lessons; cards without a lesson after them.
         let rank = Dictionary(uniqueKeysWithValues: course.lessons.enumerated().map { ($1.id, $0) })
         func order(_ card: LearningCard) -> Int { card.lesson.flatMap { rank[$0] } ?? course.lessons.count }
         let fresh = active.filter { $0.state == .new }
             .sorted { order($0) != order($1) ? order($0) < order($1) : $0.createdAt < $1.createdAt }
-            .prefix(max(0, settings.newPerDay - introducedToday))
+            .prefix(max(0, limits.newPerDay - introducedToday))
         return steps + reviews + fresh
     }
 
@@ -245,7 +379,7 @@ final class LearningLibrary {
     @discardableResult
     func answer(_ cardID: UUID, in courseID: UUID, _ rating: CardRating, at now: Date = Date()) -> LearningCard? {
         guard let card = course(courseID)?.card(cardID) else { return nil }
-        let next = scheduler.answer(card, rating, at: now)
+        let next = scheduler(forCourse: courseID).answer(card, rating, at: now)
         courses.update(courseID) { $0.updateCard(cardID) { $0 = next } }
         return next
     }
@@ -306,11 +440,11 @@ final class LearningLibrary {
         return stats
     }
 
-    /// Days in a row with at least one answered card, up to today; days of a pause don't break it.
+    /// Days in a row with at least one answered card in the open studio, up to today; days of its pauses don't break it.
     func streak(at now: Date = Date()) -> Int {
         let calendar = Calendar.current
         var days = Set<Date>()
-        for course in courses.records {
+        for course in studioCourses {
             for card in course.cards { for review in card.history { days.insert(calendar.startOfDay(for: review.date)) } }
         }
         var paused = Set<Date>()

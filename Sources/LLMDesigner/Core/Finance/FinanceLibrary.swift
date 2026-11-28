@@ -153,7 +153,8 @@ struct FinancePlanSummary: Hashable, Sendable {
     var forProjects: Int { free - savingRates }
 }
 
-/// FinanceStudio's data: `Finanzen/finanzen.json` and one file per month in `Finanzen/Buchungen/`. Kept in memory,
+/// One account of FinanceStudio: `finanzen.json` and one file per month in `Buchungen/`, in the account's folder
+/// `Finanzen/Konten/<id>/` (see `FinanceAccountList`). Kept in memory,
 /// written half a second after a change on a queue of its own. Everything the views show about a booking (its group,
 /// its category, the balance after it) is worked out again after each change, so a new rule applies to all bookings
 /// at once and nothing derived can go stale in a file.
@@ -167,7 +168,9 @@ final class FinanceLibrary {
     var categorizing = false
 
     @ObservationIgnored let folder: URL
-    @ObservationIgnored private var isLoaded = false
+    /// The account's name or bank changed (the sidebar lists accounts by name).
+    @ObservationIgnored var onAccountChange: ((FinanceAccount) -> Void)?
+    @ObservationIgnored private(set) var isLoaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var stateDirty = false
     @ObservationIgnored private var bookingsDirty = false
@@ -295,6 +298,7 @@ final class FinanceLibrary {
 
     func restore(_ snapshot: Snapshot) {
         loadIfNeeded()
+        if snapshot.state.account != state.account { onAccountChange?(snapshot.state.account) }
         if snapshot.state != state { state = snapshot.state; stateDirty = true }
         if snapshot.bookings != bookings { bookings = snapshot.bookings; bookingsDirty = true }
         changed()
@@ -310,6 +314,7 @@ final class FinanceLibrary {
         var copy = state
         change(&copy)
         guard copy != state else { return }
+        if copy.account != state.account { onAccountChange?(copy.account) }
         state = copy
         stateDirty = true
         changed()

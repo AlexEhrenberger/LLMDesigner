@@ -9,6 +9,36 @@ extension AppModel {
         storiesStudioOpen = true
     }
 
+    /// From the sidebar's Collections: the world opens in Stories Studio.
+    func selectStoryWorld(_ id: UUID) {
+        guard !(storiesStudioOpen && storiesWorldID == id) else { return }
+        guard stories.world(id) != nil else { return }
+        storiesStudioCommand = StoriesStudioCommand(world: id)
+        openStoriesStudio()
+    }
+
+    /// A new, empty world, opened at once with its name to type.
+    @discardableResult
+    func newStoryWorld() -> StoryWorld {
+        stories.loadIfNeeded()
+        let world = stories.addWorld()
+        storiesStudioCommand = StoriesStudioCommand(world: world.id)
+        openStoriesStudio()
+        return world
+    }
+
+    func renameStoryWorld(_ id: UUID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, stories.world(id)?.title != title else { return }
+        stories.update(id) { $0.title = title }
+    }
+
+    /// The world with its books, elements and pictures goes to the Trash.
+    func deleteStoryWorld(_ id: UUID) {
+        stories.deleteWorld(id)
+        if storiesWorldID == id { storiesWorldID = nil }
+    }
+
     func closeStoriesStudio() {
         stories.saveAll()
         storiesStudioOpen = false
@@ -23,5 +53,13 @@ extension AppModel {
         let document = createDocumentForAction(title: world.displayTitle + " – " + title, folderID: nil, markdown: "# " + WriterMarkdown.escape(title, atLineStart: false) + "\n", provenance: provenance)
         stories.update(worldID) { $0.updatePart(partID) { $0.manuscriptID = document.id } }
         return (document, true)
+    }
+}
+
+extension AppModel {
+    /// The sidebar's Collections have something to show: a project, a novel world, an account, or Learning Studio once
+    /// it was used (the one empty studio every library starts with doesn't count).
+    var hasCollections: Bool {
+        !projects.projects.isEmpty || !stories.worlds.isEmpty || !financeAccounts.accounts.isEmpty || learning.isInUse
     }
 }

@@ -436,6 +436,8 @@ struct LibraryListAction: LLMDAction {
         var name: String
         var path: String
         var available: Bool
+        /// A Tresor (encrypted with AES-256); opening it asks for its password in the app.
+        var encrypted: Bool?
     }
     struct Output: Encodable, Sendable {
         var current: String
@@ -443,8 +445,8 @@ struct LibraryListAction: LLMDAction {
     }
     static let descriptor = ActionDescriptor(id: "library.list", summary: "Listet die zuletzt geöffneten Bibliotheken", kind: .read, security: .plainRead, output: .freeObject())
     static func run(_ args: NoArgs, context: ActionContext) async throws -> Output {
-        Output(current: AppLibrary.current.url.path, libraries: LibraryRegistry.entries.map {
-            Item(name: AppLibrary.name(of: $0.url), path: $0.url.path, available: $0.isAvailable)
+        Output(current: AppLibrary.current.location.path, libraries: LibraryRegistry.entries.map {
+            Item(name: AppLibrary.name(of: $0.url), path: $0.url.path, available: $0.isAvailable, encrypted: $0.isVault ? true : nil)
         })
     }
 }
@@ -468,7 +470,8 @@ struct LibraryOpenAction: LLMDAction {
     }
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
         let url = ActionExportFolder.expanded(args.path)
-        guard AppLibrary.isLibrary(url) else { throw RPCError.notFound("\(url.path) ist keine Bibliothek.") }
+        // A Tresor asks for its password in the app's own dialog; no action ever carries it.
+        guard AppLibrary.isLibrary(url) || LibraryVault.isVault(url) else { throw RPCError.notFound("\(url.path) ist keine Bibliothek.") }
         guard let session = LibrarySession.shared else { throw RPCError.unavailable("Die Bibliothek lässt sich hier nicht wechseln.") }
         await session.open(url)
         return OKOutput(id: url.path)

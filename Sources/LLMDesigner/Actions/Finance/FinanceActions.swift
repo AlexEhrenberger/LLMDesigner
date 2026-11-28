@@ -23,6 +23,7 @@ extension ActionRegistry {
         register(FinanceStudioOpenAction.self)
         register(FinanceStudioCloseAction.self)
         registerFinancePlanActions()
+        registerFinanceAccountActions()
     }
 }
 

@@ -1,10 +1,13 @@
 # Learning-Actions
 
-Learning Studio: Disziplinen, Kurse, Karten, Lernen, Pausen, Material, Modell-Hilfe. Kurse lesen gilt als fremd (Material aus PDFs, Karten von Agenten). Speicherformat: [Speicherformate › Learning Studio](../speicherformate.md#learning-studio).
+Learning Studio: Learning Studios, Disziplinen, Kurse, Karten, Lernen, Pausen, Material, Modell-Hilfe. Disziplinen, Pausen, Einstellungen und Studium gehören zum **geöffneten** Learning Studio; Kurse findet jede Action in allen Studios. Kurse lesen gilt als fremd (Material aus PDFs, Karten von Agenten). Speicherformat: [Speicherformate › Learning Studio](../speicherformate.md#learning-studio).
 
 | Action | Was sie tut | Art | Sicherheit |
 |---|---|---|---|
-| `learning.overview` | Lernfortschritt im Überblick: Disziplinen mit Wachstum ihres Baums, Kurse mit fälligen und gelernten Karten, Tage in Folge, Pausen | read | `learningRead` |
+| `learning.overview` | Lernfortschritt des geöffneten Learning Studios im Überblick (`studio`, `otherStudios`): Disziplinen mit Wachstum ihres Baums, Kurse mit fälligen und gelernten Karten, Tage in Folge, Pausen | read | `learningRead` |
+| `learning.studios.list` | Listet die Learning Studios (z. B. Studium, Sprachen) mit Disziplinen und Kursen; `open` ist das geöffnete | read | `.plainRead` |
+| `learning.studios.create` | Legt ein weiteres Learning Studio an (eigener Garten, Einstellungen, Pausen) und macht es zum geöffneten | write | `.localWrite` |
+| `learning.studios.select` | Macht ein Learning Studio zum geöffneten, auf Wunsch auch in der App (`open`) | write | `.localWrite` |
 | `learning.discipline.create` | Legt eine Disziplin an (ein Baum im Garten), z. B. Psychologie | write | `.localWrite` |
 | `learning.discipline.update` | Ändert Name, Baumart oder Farbe einer Disziplin | write | `.localWrite` |
 | `learning.discipline.delete` | Entfernt eine Disziplin; ihre Kurse bleiben ohne Disziplin erhalten | destructive | `.destructive` |
