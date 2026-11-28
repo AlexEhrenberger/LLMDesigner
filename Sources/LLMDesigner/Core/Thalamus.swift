@@ -80,9 +80,23 @@ struct ThalamusMemory: Identifiable, Codable, Hashable, Sendable {
     var mentions: Int
     var chatIDs: [Chat.ID]
     var updatedAt = Date()
+    /// What the person wrote about this memory ("Diese Erinnerung behandelt meinen Roman und ist fiktiv"). The persona
+    /// reads it with the memory, and consolidation keeps it; nil: nothing written.
+    var context: String?
+    /// The symbol the person chose; nil: the one that goes with the topic (`displaySymbol`).
+    var symbol: String?
 
     static let maxFeelingPoints = 8
     static let maxKeywords = 14
+
+    /// The person's note, trimmed; nil when there is none.
+    var contextNote: String? {
+        guard let trimmed = context?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    /// The memory's symbol: the chosen one, else one for its topic.
+    var displaySymbol: String { symbol ?? ThalamusSymbols.symbol(category: category, title: title, keywords: keywords) }
 
     /// 0…1: strong feelings stick, frequent topics matter, and everything fades a little with time
     /// (it moves back in the order but is never deleted on its own).
@@ -96,7 +110,57 @@ struct ThalamusMemory: Identifiable, Codable, Hashable, Sendable {
     func matches(_ query: String) -> Bool {
         query.isEmpty || title.localizedStandardContains(query) || category.localizedStandardContains(query)
             || summary.localizedStandardContains(query) || keywords.contains { $0.localizedStandardContains(query) }
+            || (context?.localizedStandardContains(query) ?? false)
             || feelings.contains { ($0.user + $0.ai).contains { $0.name.localizedStandardContains(query) } }
+    }
+}
+
+/// The symbols of memories: one per topic, found by the topic's name and, failing that, by its title and keywords.
+/// The person can pick another one from `choices`.
+enum ThalamusSymbols {
+    static let fallback = "brain"
+
+    /// Words (folded: lower case, no diacritics) that point to a symbol, in the order they are tried.
+    private static let table: [(words: [String], symbol: String)] = [
+        (["roman", "geschicht", "fiktion", "fantasy", "erzahl", "schreib", "autor", "buch", "kapitel", "figur"], "books.vertical"),
+        (["studium", "uni", "hochschul", "prufung", "klausur", "vorlesung", "lernen", "schule", "kurs"], "graduationcap"),
+        (["arbeit", "beruf", "job", "kolleg", "chef", "firma", "projekt", "karriere"], "briefcase"),
+        (["familie", "eltern", "mutter", "vater", "kind", "bruder", "schwester", "oma", "opa"], "figure.2.and.child.holdinghands"),
+        (["freund", "freundschaft", "clique"], "person.2"),
+        (["liebe", "beziehung", "partner", "dating", "ehe", "hochzeit"], "heart"),
+        (["gesundheit", "krank", "arzt", "schmerz", "therapie", "medizin", "schlaf"], "cross.case"),
+        (["sport", "fitness", "training", "laufen", "joggen", "radfahr"], "figure.run"),
+        (["psycholog", "gefuhl", "angst", "stress", "seele", "trauer"], "brain.head.profile"),
+        (["freizeit", "hobby", "spiel", "urlaub", "reise", "ferien"], "beach.umbrella"),
+        (["musik", "song", "konzert", "band", "gitarre", "klavier"], "music.note"),
+        (["film", "serie", "kino"], "film"),
+        (["kunst", "malen", "zeichn", "design", "foto"], "paintpalette"),
+        (["essen", "kochen", "rezept", "restaurant", "backen"], "fork.knife"),
+        (["wohnen", "wohnung", "haus", "umzug", "miete", "garten"], "house"),
+        (["finanz", "geld", "konto", "sparen", "steuer", "gehalt"], "eurosign.circle"),
+        (["technik", "computer", "software", "programm", "code", "app", "ki", "informatik"], "cpu"),
+        (["natur", "tier", "hund", "katze", "pflanz", "wald"], "leaf"),
+        (["glaube", "religion", "spirituell", "philosoph", "sinn"], "sparkles"),
+        (["politik", "gesellschaft", "nachricht", "wahl"], "building.columns"),
+        (["sprach", "englisch", "spanisch", "franzos", "vokabel"], "character.bubble"),
+        (["wissen", "wissenschaft", "forschung", "geschichte", "physik", "mathe"], "lightbulb"),
+        (["alltag", "einkauf", "haushalt", "termin"], "calendar"),
+    ]
+
+    /// What the picker offers: every symbol of the table, then a few more.
+    static let choices: [String] = {
+        var seen = Set<String>()
+        return (table.map(\.symbol) + ["star", "flag", "bolt", "moon.stars", "gamecontroller", "car", "airplane", fallback])
+            .filter { seen.insert($0).inserted }
+    }()
+
+    static func symbol(category: String, title: String = "", keywords: [String] = []) -> String {
+        for text in [category, title] + keywords {
+            let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "de_DE"))
+            guard !folded.isEmpty else { continue }
+            if let hit = table.first(where: { entry in entry.words.contains { folded.contains($0) } }) { return hit.symbol }
+        }
+        return fallback
     }
 }
 
@@ -495,9 +559,13 @@ enum ThalamusRecall {
         """ + "\n\n" + memories.map { text(of: $0, now: now) }.joined(separator: "\n\n")
     }
 
-    /// A memory for the prompt: title, topic, when, the story and how the feelings went.
+    /// A memory for the prompt: title, topic, when, the story, what the person said about it, and how the feelings went.
     static func text(of memory: ThalamusMemory, now: Date = Date()) -> String {
         var text = "### \(memory.title) (Thema \(memory.category), zuletzt \(relative(memory.lastDate, now: now)))\n\(memory.summary)"
+        if let note = memory.contextNote {
+            // The person's own words about the memory frame it ("ist fiktiv"): they come right after the story.
+            text += "\nDazu hat dein Gegenüber angemerkt: \(note)"
+        }
         if let user = arc(memory.feelings.map(\.user)) { text += "\nGefühle deines Gegenübers im Verlauf: \(user)." }
         if let ai = arc(memory.feelings.map(\.ai)) { text += "\nDeine Gefühle im Verlauf: \(ai)." }
         return text

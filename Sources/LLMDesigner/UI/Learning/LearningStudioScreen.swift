@@ -54,7 +54,7 @@ struct LearningStudioScreen: View {
     var body: some View {
         let library = app.learning
         VStack(spacing: 0) {
-            StudioTopBar(symbol: StudioApplication.learning.symbol, title: "Learning Studio", detail: detail, close: { app.closeLearningStudio() }) {
+            StudioTopBar(symbol: library.currentSpace.symbol, title: library.currentSpace.displayName, detail: detail, close: { app.closeLearningStudio() }) {
                 if let courseID = model.courseID, let course = library.course(courseID) {
                     breadcrumb(course)
                 } else if library.settings.showsStudy {
@@ -123,13 +123,21 @@ struct LearningStudioScreen: View {
             take(app.learningStudioCommand)
         }
         .onChange(of: app.learningStudioCommand) { _, command in take(command) }
+        // Another studio from the sidebar: its garden, not the course of the one before.
+        .onChange(of: library.currentSpaceID) { _, _ in
+            if let course = model.courseID.flatMap({ library.course($0) }), library.spaceID(of: course) == library.currentSpaceID { return }
+            model.courseID = nil
+            model.disciplineID = nil
+            model.area = .garden
+        }
     }
 
     private var detail: String {
         let library = app.learning
-        let due = library.courses.records.reduce(0) { $0 + library.queue($1.id).count }
+        let courses = library.studioCourses
+        let due = courses.reduce(0) { $0 + library.queue($1.id).count }
         let streak = library.streak()
-        return "\(library.state.disciplines.count) Disziplinen · \(library.courses.records.count) Kurse · \(due) fällig" + (streak > 0 ? " · \(streak) Tage in Folge" : "")
+        return "\(library.state.disciplines.count) Disziplinen · \(courses.count) Kurse · \(due) fällig" + (streak > 0 ? " · \(streak) Tage in Folge" : "")
     }
 
     private func breadcrumb(_ course: LearningCourse) -> some View {
@@ -240,7 +248,7 @@ private struct LearningGarden: View {
     private var gardenStats: some View {
         let library = app.learning
         let streak = library.streak()
-        let known = library.courses.records.reduce(0) { sum, course in sum + course.cards.filter { $0.state == .review }.count }
+        let known = library.studioCourses.reduce(0) { sum, course in sum + course.cards.filter { $0.state == .review }.count }
         return HStack(spacing: 10) {
             statPill(symbol: "flame.fill", value: "\(streak)", label: streak == 1 ? "Tag in Folge" : "Tage in Folge", tint: Color(hex: 0xF27A3D))
             statPill(symbol: "brain.head.profile", value: "\(known)", label: "Karten gelernt", tint: Color(hex: 0x6A54E0))
@@ -641,7 +649,7 @@ private struct LearningPauseView: View {
                 }
             } else if scope == "kurs" {
                 Picker("Kurs", selection: $target) {
-                    ForEach(library.courses.records) { Text($0.displayName).tag(Optional($0.id)) }
+                    ForEach(library.studioCourses) { Text($0.displayName).tag(Optional($0.id)) }
                 }
             }
             DatePicker("Ab", selection: $start, displayedComponents: .date)

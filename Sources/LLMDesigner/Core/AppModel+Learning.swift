@@ -114,10 +114,18 @@ enum StudyTab: String, CaseIterable, Identifiable {
 extension AppModel {
     // MARK: Opening
 
-    func openLearningStudio(_ command: LearningStudioCommand? = nil) {
+    /// `studio`: the Learning Studio to show (from the sidebar); without one the one open last.
+    func openLearningStudio(_ command: LearningStudioCommand? = nil, studio: UUID? = nil) {
         closeDocument()
         showChats()
         learning.loadIfNeeded()
+        if let studio { learning.selectSpace(studio) }
+        // A course or discipline of another studio brings its studio along.
+        if let course = command?.course.flatMap({ learning.course($0) }) {
+            learning.selectSpace(learning.spaceID(of: course))
+        } else if let discipline = command?.discipline, let owner = learning.spaces.first(where: { $0.state.disciplines.contains { $0.id == discipline } }) {
+            learning.selectSpace(owner.id)
+        }
         notes.loadIfNeeded()
         projects.loadIfNeeded()
         citations.loadIfNeeded()
@@ -142,19 +150,70 @@ extension AppModel {
         return discipline
     }
 
-    /// Removes a discipline; its courses stay, without one.
+    /// Removes a discipline; its courses stay, without one, in the discipline's studio.
     func deleteDiscipline(_ id: UUID) {
-        for course in learning.courses(in: id) { learning.courses.update(course.id) { $0.discipline = nil } }
-        learning.changeState { $0.disciplines.removeAll { $0.id == id } }
+        let owner = learning.spaces.first { $0.state.disciplines.contains { $0.id == id } }?.id ?? learning.currentSpaceID
+        for course in learning.courses(in: id) {
+            learning.courses.update(course.id) { $0.discipline = nil; $0.studio = owner }
+        }
+        learning.changeState(of: owner) { $0.disciplines.removeAll { $0.id == id } }
     }
 
+    /// A course in a discipline, or without one in the open studio.
     @discardableResult
     func newCourse(name: String = "", in disciplineID: UUID?) -> LearningCourse {
         learning.loadIfNeeded()
         var course = LearningCourse(discipline: disciplineID, name: name)
+        if disciplineID == nil { course.studio = learning.currentSpaceID }
         course.color = learning.discipline(disciplineID)?.color ?? .green
         course.createdAt = Date()
         return learning.courses.add(course)
+    }
+
+    // MARK: Learning Studios
+
+    /// A new, empty Learning Studio ("Sprachen" beside "Studium"), shown at once.
+    @discardableResult
+    func newLearningStudio(name: String = "Neues Learning Studio", symbol: String? = nil, color: FolderColor? = nil) -> LearningSpace {
+        learning.loadSpacesIfNeeded()
+        let count = learning.spaces.count
+        let space = learning.addSpace(name: name, symbol: symbol ?? LearningSpace.symbols[count % LearningSpace.symbols.count],
+                                      color: color ?? [.green, .blue, .orange, .purple, .pink, .teal][count % 6])
+        openLearningStudio(studio: space.id)
+        return space
+    }
+
+    /// From the sidebar: the studio opens.
+    func selectLearningStudio(_ id: UUID) {
+        guard !(learningStudioOpen && learning.currentSpaceID == id) else { return }
+        openLearningStudio(studio: id)
+    }
+
+    func renameLearningStudio(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        learning.updateSpace(id) { $0.name = name }
+    }
+
+    /// Removes a studio with its courses (they go to the Trash with their material); ⌘Z brings everything back.
+    /// The last studio stays.
+    @discardableResult
+    func deleteLearningStudio(_ id: UUID, undo undoManager: UndoManager? = nil) -> Bool {
+        learning.loadIfNeeded()
+        guard learning.spaces.count > 1, let index = learning.spaces.firstIndex(where: { $0.id == id }) else { return false }
+        let removedCourses = learning.courses(ofSpace: id)
+        for course in removedCourses { learning.courses.delete(course.id, label: "Learning Studio löschen", undo: nil) }
+        guard let space = learning.removeSpace(id) else { return false }
+        if let undoManager {
+            undoManager.registerUndo(withTarget: learning) { library in
+                MainActor.assumeIsolated {
+                    library.restoreSpace(space, at: index)
+                    for course in removedCourses { library.courses.restore(course) }
+                }
+            }
+            undoManager.setActionName("Learning Studio löschen")
+        }
+        return true
     }
 
     // MARK: Lessons

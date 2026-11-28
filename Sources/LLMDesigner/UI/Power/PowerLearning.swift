@@ -34,7 +34,7 @@ private struct PowerCourseList: View {
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.ink.opacity(0.035)))
                 .padding(.bottom, 6)
-                ForEach(library.state.disciplines) { discipline in
+                ForEach(library.allDisciplines) { discipline in
                     let members = courses.filter { $0.discipline == discipline.id }
                     if !members.isEmpty {
                         StudioSectionHeader(title: discipline.displayName, symbol: "leaf", count: members.count)

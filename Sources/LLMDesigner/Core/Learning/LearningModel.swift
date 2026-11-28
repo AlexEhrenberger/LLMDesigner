@@ -740,6 +740,8 @@ extension CourseBuildOptions: Codable {
 struct LearningCourse: StoredRecord {
     var id = UUID()
     var discipline: UUID?
+    /// The Learning Studio of a course without a discipline; one with a discipline belongs to the discipline's studio.
+    var studio: UUID?
     var name = ""
     var summary = ""
     var symbol = "book"
@@ -823,13 +825,14 @@ struct LearningCourse: StoredRecord {
 extension LearningCourse: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, disziplin, name, beschreibung, symbol, farbe, pruefung, cp, pruefungsform, lektionen, karten, material, verknuepft, projekte, abfragen
-        case ordner, erstellung, abgeschlossen, erstellt, geaendert
+        case ordner, erstellung, abgeschlossen, erstellt, geaendert, lernstudio
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.soft(.id, UUID())
         discipline = c.soft(.disziplin, UUID?.none)
+        studio = c.soft(.lernstudio, UUID?.none)
         name = c.soft(.name, "")
         summary = c.soft(.beschreibung, "")
         symbol = c.soft(.symbol, "book")
@@ -854,6 +857,8 @@ extension LearningCourse: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encodeIfPresent(discipline, forKey: .disziplin)
+        // Only a course without a discipline says its studio; the discipline says it for the others.
+        if discipline == nil { try c.encodeIfPresent(studio, forKey: .lernstudio) }
         try c.encode(name, forKey: .name)
         try c.encode(summary, forKey: .beschreibung)
         try c.encode(symbol, forKey: .symbol)
@@ -1066,6 +1071,94 @@ extension LearningPause: Codable {
 }
 
 /// `Lernen/lernen.json`: what is not one course.
+/// One Learning Studio of the library ("Studium", "Sprachen"): its own garden of disciplines, its own learning
+/// settings, pauses and study program. Courses belong to it through their discipline (or, without one, `studio`).
+struct LearningSpace: Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var name = ""
+    var symbol = "leaf"
+    var color: FolderColor = .green
+    var createdAt = Date()
+    var state = LearningState()
+
+    static let defaultName = "Learning Studio"
+
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? Self.defaultName : trimmed
+    }
+
+    /// The symbols a studio can take in the sidebar.
+    static let symbols = ["leaf", "graduationcap", "character.bubble", "book", "brain.head.profile", "music.note", "function", "globe.europe.africa", "paintpalette", "stethoscope"]
+}
+
+extension LearningSpace: Codable {
+    private enum CodingKeys: String, CodingKey { case id, name, symbol, farbe, erstellt, disziplinen, einstellungen, pausen, studium }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.soft(.id, UUID())
+        name = c.soft(.name, "")
+        symbol = c.soft(.symbol, "leaf")
+        color = c.soft(.farbe, FolderColor.green)
+        createdAt = c.soft(.erstellt, Date())
+        state = LearningState()
+        state.disciplines = c.soft(.disziplinen, [LearningDiscipline]())
+        state.settings = c.soft(.einstellungen, LearningSettings())
+        state.pauses = c.soft(.pausen, [LearningPause]())
+        state.study = c.soft(.studium, LearningStudy?.none)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(symbol, forKey: .symbol)
+        try c.encode(color, forKey: .farbe)
+        try c.encode(createdAt, forKey: .erstellt)
+        try c.encode(state.disciplines, forKey: .disziplinen)
+        try c.encode(state.settings, forKey: .einstellungen)
+        try c.encode(state.pauses, forKey: .pausen)
+        try c.encodeIfPresent(state.study, forKey: .studium)
+    }
+}
+
+/// `Lernen/lernen.json`. Format 2 lists the Learning Studios; a file of format 1 (one studio's disciplines, settings,
+/// pauses and study at the top) is read as a single studio, which keeps everything that was there.
+struct LearningFile: Codable, Sendable {
+    var spaces: [LearningSpace]
+    /// Read from format 1: the file is written anew as format 2.
+    var wasMigrated = false
+
+    static let format = 2
+
+    init(spaces: [LearningSpace]) {
+        self.spaces = spaces
+    }
+
+    private enum CodingKeys: String, CodingKey { case format, lernstudios }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let listed = c.soft(.lernstudios, [LearningSpace]())
+        if !listed.isEmpty {
+            spaces = listed
+        } else {
+            var space = LearningSpace(name: LearningSpace.defaultName)
+            space.state = try LearningState(from: decoder)
+            spaces = [space]
+            wasMigrated = true
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(Self.format, forKey: .format)
+        try c.encode(spaces, forKey: .lernstudios)
+    }
+}
+
+/// What one Learning Studio holds besides its courses.
 struct LearningState: Codable, Hashable, Sendable {
     var disciplines: [LearningDiscipline] = []
     var settings = LearningSettings()

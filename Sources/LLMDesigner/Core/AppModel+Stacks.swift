@@ -83,7 +83,7 @@ extension AppModel {
     var entriesWithoutTopic: [SidebarEntry] {
         let folderIDs = Set(chatFolders.map(\.id))
         let placed = Set(sidebarStacks.topics.flatMap(\.itemIDs))
-        let all = chats.map(SidebarEntry.chat) + documents.map(SidebarEntry.document) + podcasts.podcasts.map(SidebarEntry.podcast)
+        let all = allSidebarEntries
         return all.filter { !($0.folderID.map(folderIDs.contains) ?? false) && !placed.contains($0.id) && !isEmptyEntry($0) }
     }
 
@@ -92,6 +92,8 @@ extension AppModel {
         case .chat(let chat): chat.messages.isEmpty
         case .document(let document): document.isEmpty
         case .podcast(let podcast): podcast.question.isEmpty && podcast.script.isEmpty
+        case .note(let note): note.title.isEmpty && note.todos.isEmpty && note.text.isEmpty
+        case .research(let research): research.question.isEmpty && research.report.isEmpty
         }
     }
 
@@ -104,7 +106,7 @@ extension AppModel {
             return
         }
         let folderIDs = Set(chatFolders.map(\.id))
-        let unfiled = (chats.map(SidebarEntry.chat) + documents.map(SidebarEntry.document) + podcasts.podcasts.map(SidebarEntry.podcast))
+        let unfiled = allSidebarEntries
             .filter { !($0.folderID.map(folderIDs.contains) ?? false) && !isEmptyEntry($0) }
             .sorted { $0.updatedAt > $1.updatedAt }
         let merging = !everything && !sidebarStacks.topics.isEmpty
@@ -149,6 +151,11 @@ extension AppModel {
             return .init(id: document.id, kind: document.isPresentation ? "Präsentation" : "Dokument", title: document.displayTitle, snippet: Self.snippet(text))
         case .podcast(let podcast):
             return .init(id: podcast.id, kind: "Podcast", title: podcast.displayTitle, snippet: Self.snippet(podcast.question))
+        case .note(let note):
+            let todos = note.allTodos.prefix(6).map(\.text).joined(separator: " · ")
+            return .init(id: note.id, kind: "Note", title: note.displayTitle, snippet: Self.snippet(todos.isEmpty ? note.text : todos))
+        case .research(let research):
+            return .init(id: research.id, kind: "Recherche", title: research.displayTitle, snippet: Self.snippet(research.question))
         }
     }
 

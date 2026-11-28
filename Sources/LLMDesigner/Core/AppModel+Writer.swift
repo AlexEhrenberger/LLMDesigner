@@ -73,7 +73,7 @@ extension AppModel {
         case .citation: openCitationStudio()
         case .presenter: newPresentation()
         case .stories: openStoriesStudio()
-        case .notes: openNotesStudio()
+        case .notes: newNoteInSidebar()
         case .projects: newProject()
         case .podcast: newPodcast()
         case .data: openDataStudio()
@@ -528,6 +528,10 @@ extension AppModel {
             moveDocument(id, to: folderID, reveal: false)
         } else if podcasts.podcast(id) != nil {
             movePodcast(id, to: folderID, reveal: false)
+        } else if notes.note(id) != nil {
+            moveNote(id, to: folderID, reveal: false)
+        } else if research.research(id) != nil {
+            moveResearch(id, to: folderID, reveal: false)
         } else {
             moveChat(id, to: folderID, reveal: false)
         }

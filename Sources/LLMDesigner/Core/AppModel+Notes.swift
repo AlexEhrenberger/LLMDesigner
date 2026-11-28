@@ -7,23 +7,75 @@ struct NotesStudioCommand: Equatable {
     var focusTodo: UUID?
 }
 
-/// The Notes studio takes the main area like Stories Studio; documents, presentations and novel worlds keep the notes
-/// that belong to them in their own panels.
+/// The Notes studio takes the main area like Stories Studio. Every note is an entry of the sidebar, next to chats and
+/// documents; documents, presentations and novel worlds also keep the notes that belong to them in their own panels.
 extension AppModel {
     static let notesDefaultStyleKey = "notesDefaultStyle"
     static let notesLastNoteKey = "notesLastNote"
 
-    func openNotesStudio(showing noteID: UUID? = nil) {
+    /// `showing`: the note to open; without one the note open last comes back, or the overview of all notes.
+    func openNotesStudio(showing noteID: UUID? = nil, overview: Bool = false) {
         closeDocument()
         showChats()
         notes.loadIfNeeded()
-        if let noteID { notesStudioCommand = NotesStudioCommand(note: noteID) }
+        if let noteID, notes.note(noteID) != nil {
+            selectedNoteID = noteID
+            notesStudioCommand = NotesStudioCommand(note: noteID)
+            noteSidebarActivity(noteID)
+        } else if overview {
+            selectedNoteID = nil
+        } else if selectedNoteID == nil {
+            selectedNoteID = settings.string(forKey: Self.notesLastNoteKey).flatMap(UUID.init(uuidString:)).flatMap { notes.note($0)?.id }
+        }
         notesStudioOpen = true
+    }
+
+    /// From the sidebar: the note opens in the studio.
+    func selectNote(_ id: UUID) {
+        guard !(notesStudioOpen && selectedNoteID == id) else { return }
+        openNotesStudio(showing: id)
     }
 
     func closeNotesStudio() {
         notes.saveAll()
+        if let selectedNoteID { settings.set(selectedNoteID.uuidString, forKey: Self.notesLastNoteKey) }
         notesStudioOpen = false
+    }
+
+    /// A new note at the top of the sidebar (in the folder new chats go to), opened in the studio.
+    @discardableResult
+    func newNoteInSidebar(folderID: Folder.ID? = nil) -> Note {
+        searchText = ""
+        let note = newNote()
+        let folder = folderID ?? newChatFolderID
+        if let folder {
+            notes.update(note.id) { $0.folderID = folder }
+            expandFolder(folder)
+        }
+        openNotesStudio(showing: note.id)
+        return notes.note(note.id) ?? note
+    }
+
+    func renameNote(_ id: UUID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard notes.note(id)?.title != title else { return }
+        notes.update(id) { $0.title = title }
+    }
+
+    func moveNote(_ id: UUID, to folderID: Folder.ID?, reveal: Bool = true) {
+        guard let note = notes.note(id), note.folderID != folderID else { return }
+        notes.update(id) { $0.folderID = folderID }
+        if reveal, let folderID { expandFolder(folderID) }
+    }
+
+    func moveNoteToNewFolder(_ id: UUID) {
+        moveNote(id, to: createFolder(for: .chats))
+    }
+
+    /// Into the Trash; ⌘Z brings it back.
+    func deleteNote(_ id: UUID, undo undoManager: UndoManager? = nil) {
+        notes.delete(id, undo: undoManager)
+        if selectedNoteID == id { selectedNoteID = nil }
     }
 
     /// The display new notes start with: the one chosen last.

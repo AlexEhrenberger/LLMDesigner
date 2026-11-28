@@ -81,10 +81,32 @@ extension WriterTextView {
         return min(trackedRanges[Self.aiCursorKey]?.location ?? length, length)
     }
 
-    func placeAICursor(at location: Int) {
+    /// `show`: the person placed it, so it becomes visible until they type again.
+    func placeAICursor(at location: Int, show: Bool = false) {
         trackedRanges[Self.aiCursorKey] = NSRange(location: outsideTables(max(0, min(location, textStorage?.length ?? 0))), length: 0)
+        if show { isAICursorShown = true }
         updateAICursorIndicator()
         onStateChange?()
+    }
+
+    /// Shows or hides the AI cursor at its place (the context menu, the cursor chip).
+    func setAICursorShown(_ shown: Bool) {
+        guard isAICursorShown != shown else { return }
+        isAICursorShown = shown
+        updateAICursorIndicator()
+        onStateChange?()
+    }
+
+    /// Typed text hides the AI cursor the person had shown; moving around (arrows, page keys, Esc) and shortcuts
+    /// don't, nor does anything while the assistant itself writes.
+    func hideAICursorWhenTyping(_ event: NSEvent) {
+        guard isAICursorShown, !isAIWriting else { return }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard !flags.contains(.command), !flags.contains(.control) else { return }
+        if event.keyCode == 53 { return }
+        // AppKit's function keys (arrows, page up/down, home, end, F1…) lie in this private range.
+        if let scalar = event.charactersIgnoringModifiers?.unicodeScalars.first, (0xF700...0xF8FF).contains(scalar.value) { return }
+        setAICursorShown(false)
     }
 
     /// A few words before the AI cursor, to say where it is.
@@ -112,8 +134,9 @@ extension WriterTextView {
     func updateAICursorIndicator() {
         let indicator = aiCursorIndicator
         if indicator.superview !== self { addSubview(indicator) }
-        // A slide shown in the presentation or the slide list has no assistant.
-        guard isEditable else {
+        // A slide shown in the presentation or the slide list has no assistant; otherwise the cursor stays out of
+        // sight until the assistant writes or the person shows it.
+        guard isEditable, isAIWriting || isAICursorShown else {
             indicator.isHidden = true
             return
         }
@@ -252,6 +275,8 @@ extension WriterTextView {
     func finishAIWriting(_ markdown: String) {
         guard let storage = textStorage, let placement = aiPlacement, var writing = trackedRanges[Self.aiWritingKey] else {
             isAIWriting = false
+            isAICursorShown = false
+            updateAICursorIndicator()
             return
         }
         writing.length = min(writing.length, storage.length - writing.location)
@@ -280,6 +305,8 @@ extension WriterTextView {
         trackedRanges[Self.aiCursorKey] = NSRange(location: cursor, length: 0)
         aiPlacement = nil
         isAIWriting = false
+        // Done writing: the cursor goes out of sight again (its place is kept for the next time).
+        isAICursorShown = false
         updateAICursorIndicator()
         onStateChange?()
     }

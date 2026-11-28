@@ -40,6 +40,9 @@ final class WriterTextView: NSTextView {
     /// How the passage being written sits in the document.
     var aiPlacement: AIPlacement?
     var isAIWriting = false
+    /// The AI cursor shows only while the assistant writes, or after the person showed or placed it; typing hides
+    /// it again, so it doesn't sit in the way of one's own writing.
+    var isAICursorShown = false
     /// Commands from the context menu and ⌘J for the assistant.
     var onAssistant: ((WriterAssistantCommand) -> Void)?
     let aiCursorIndicator = AICursorIndicator()
@@ -387,6 +390,11 @@ final class WriterTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
+    override func keyDown(with event: NSEvent) {
+        hideAICursorWhenTyping(event)
+        super.keyDown(with: event)
+    }
+
     override func didChangeText() {
         super.didChangeText()
         recalculateTablesIfNeeded()
@@ -581,6 +589,8 @@ final class WriterTextView: NSTextView {
         /// A few words before the AI cursor; empty at the start of the document.
         var aiCursorContext = ""
         var isAICursorAtEnd = true
+        /// The person made the AI cursor visible (it shows by itself while the assistant writes).
+        var isAICursorShown = false
         /// The picture selected on its own.
         var image: ImageState?
         /// The table with the caret.
@@ -661,6 +671,7 @@ final class WriterTextView: NSTextView {
         }
         state.aiCursorContext = aiCursorContext
         state.isAICursorAtEnd = isAICursorAtEnd
+        state.isAICursorShown = isAICursorShown
         state.block = currentParagraph?.block
             ?? (typingAttributes[.writerBlock] as? String).flatMap(WriterBlock.init(rawValue:)) ?? .paragraph
         if let embed = selectedEmbed, let storage = textStorage {

@@ -108,8 +108,13 @@ struct StoriesStudioScreen: View {
                 model.apply(command, library: library)
                 app.storiesStudioCommand = nil
             }
+            app.storiesWorldID = model.worldID
         }
-        .onChange(of: model.worldID) { _, id in app.settings.set(id?.uuidString, forKey: Self.lastWorldKey) }
+        .onChange(of: model.worldID) { _, id in
+            app.settings.set(id?.uuidString, forKey: Self.lastWorldKey)
+            app.storiesWorldID = id
+        }
+        .onDisappear { app.storiesWorldID = nil }
         .onChange(of: app.storiesStudioCommand) { _, command in
             guard let command else { return }
             model.apply(command, library: library)

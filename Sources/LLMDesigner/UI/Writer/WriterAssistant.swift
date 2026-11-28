@@ -436,7 +436,7 @@ final class WriterAssistant {
             forcedMode = .answer
             requestFocus()
         case .placeCursorHere:
-            textView.placeAICursor(at: textView.selectedRange().location)
+            textView.placeAICursor(at: textView.selectedRange().location, show: true)
         case .continueHere:
             textView.placeAICursor(at: textView.selectedRange().location)
             write("Schreib an dieser Stelle sinnvoll weiter.")

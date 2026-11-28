@@ -265,6 +265,8 @@ struct Research: StoredRecord {
     var chat: UUID?
     /// Only Wikipedia: the chat it came from had read private files.
     var restricted = false
+    /// The folder of the sidebar it sits in, next to chats and documents; nil: outside every folder.
+    var folderID: Folder.ID?
     var createdAt = Date()
     var updatedAt = Date()
 
@@ -311,7 +313,7 @@ struct Research: StoredRecord {
 
 extension Research: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, titel, frage, quellenarten, tiefe, sprache, denkmodus, phase, orientierung, rueckfrage, baum, quellen, bericht, protokoll, fehler, chat, nurWikipedia, erstellt, geaendert
+        case id, titel, frage, quellenarten, tiefe, sprache, denkmodus, phase, orientierung, rueckfrage, baum, quellen, bericht, protokoll, fehler, chat, nurWikipedia, ordner, erstellt, geaendert
     }
 
     init(from decoder: Decoder) throws {
@@ -333,6 +335,7 @@ extension Research: Codable {
         error = c.soft(.fehler, String?.none)
         chat = c.soft(.chat, UUID?.none)
         restricted = c.soft(.nurWikipedia, false)
+        folderID = c.soft(.ordner, UUID?.none)
         createdAt = c.soft(.erstellt, Date())
         updatedAt = c.soft(.geaendert, createdAt)
         // A research that was running when the app quit is stopped, not running.
@@ -358,6 +361,7 @@ extension Research: Codable {
         try c.encodeIfPresent(error, forKey: .fehler)
         try c.encodeIfPresent(chat, forKey: .chat)
         if restricted { try c.encode(true, forKey: .nurWikipedia) }
+        try c.encodeIfPresent(folderID, forKey: .ordner)
         try c.encode(createdAt, forKey: .erstellt)
         try c.encode(updatedAt, forKey: .geaendert)
     }

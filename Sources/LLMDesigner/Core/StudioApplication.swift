@@ -48,7 +48,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         switch self {
         case .writer: "Writer Studio – neues Dokument"
         case .presenter: "Presenter Studio – neue Präsentation"
-        case .notes: "Notes – ToDos und Fortschritt"
+        case .notes: "Note – neue ToDo-Liste"
         case .projects: "Projekt – neue Projektseite"
         case .podcast: "PodcastStudio – neuer Podcast"
         case .data: "Data Studio – Datenblöcke und Vorlagen"

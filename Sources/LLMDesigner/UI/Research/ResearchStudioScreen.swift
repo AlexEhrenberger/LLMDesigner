@@ -3,59 +3,55 @@ import SwiftUI
 @MainActor
 @Observable
 final class ResearchStudioModel {
-    var selectedID: UUID?
-    var query = ""
     var tab: ResearchTab = .tree
 }
 
-/// Rechercherista: a research assignment for the local model, step by step to a report.
+/// Rechercherista: a research assignment for the local model, step by step to a report. Every research is an entry of
+/// the sidebar; the studio shows the one chosen there, or all of them.
 struct ResearchStudioScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = ResearchStudioModel()
 
     var body: some View {
         let library = app.research
+        let selected = app.selectedResearchID.flatMap { library.research($0) }
         VStack(spacing: 0) {
             StudioTopBar(symbol: StudioApplication.research.symbol, title: "Rechercherista", detail: detail, close: { app.closeResearchStudio() }) {
-                if let id = model.selectedID, let item = library.research(id), !item.nodes.isEmpty || !item.report.isEmpty {
+                if let item = selected, !item.nodes.isEmpty || !item.report.isEmpty {
                     StudioTabPicker(tabs: ResearchTab.allCases, selection: $model.tab, title: \.title, symbol: \.symbol) { tab in
                         tab == .sources ? item.sources.count : nil
                     }
                 }
             } trailing: {
+                if selected != nil {
+                    IconButton(systemName: "square.grid.2x2", help: "Alle Recherchen", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                        app.selectedResearchID = nil
+                    }
+                }
                 IconButton(systemName: "plus", help: "Neue Recherche", size: 13, frameSize: Theme.titleBarControlSize) {
-                    model.selectedID = app.newResearch(open: false).id
+                    app.selectedResearchID = app.newResearch(open: false).id
                     model.tab = .tree
                 }
                 PowerButton()
             }
             if library.records.records.isEmpty {
                 StudioEmptyState(symbol: "binoculars", title: "Rechercherista",
-                                 text: "Gib deinem lokalen Modell einen Forschungsauftrag. Es klärt die Begriffe bei Wikipedia, fragt nach, wenn etwas mehrdeutig ist, zerlegt den Auftrag in Teilfragen, sucht in Wikipedia, im Web, auf arXiv und in OpenAlex, schließt Lücken und schreibt einen Bericht mit Quellen.",
-                                 actionTitle: "Recherche anlegen") { model.selectedID = app.newResearch(open: false).id }
-            } else {
-                HStack(spacing: 0) {
-                    ResearchList(model: model)
-                        .frame(width: 270)
-                    Group {
-                        if let id = model.selectedID, library.research(id) != nil {
-                            ResearchPage(researchID: id, model: model).id(id)
-                        } else {
-                            Text("Wähle links eine Recherche.").font(.system(size: 13)).foregroundStyle(Theme.textTertiary)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
+                                 text: "Gib deinem lokalen Modell einen Forschungsauftrag. Es klärt die Begriffe bei Wikipedia, fragt nach, wenn etwas mehrdeutig ist, zerlegt den Auftrag in Teilfragen, sucht in Wikipedia, im Web, auf arXiv und in OpenAlex, schließt Lücken und schreibt einen Bericht mit Quellen. Jede Recherche steht danach in der Seitenleiste.",
+                                 actionTitle: "Recherche anlegen") { app.selectedResearchID = app.newResearch(open: false).id }
+            } else if let item = selected {
+                ResearchPage(researchID: item.id, model: model).id(item.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            } else {
+                ResearchOverview()
             }
         }
         .background(Theme.canvas)
         .onAppear {
             library.loadIfNeeded()
-            if model.selectedID == nil { model.selectedID = library.records.records.first?.id }
             take(app.researchStudioCommand)
         }
         .onChange(of: app.researchStudioCommand) { _, command in take(command) }
+        .onChange(of: app.selectedResearchID) { _, _ in model.tab = .tree }
     }
 
     private var detail: String {
@@ -66,47 +62,75 @@ struct ResearchStudioScreen: View {
 
     private func take(_ command: ResearchStudioCommand?) {
         guard let command else { return }
-        if let id = command.research { model.selectedID = id }
-        if let tab = command.tab { model.tab = tab }
+        if let id = command.research { app.selectedResearchID = id }
+        if let tab = command.tab {
+            // The selection resets the tab; the command's tab wins after it.
+            DispatchQueue.main.async { model.tab = tab }
+        }
         app.researchStudioCommand = nil
     }
 }
 
-private struct ResearchList: View {
+/// All researches when none is chosen in the sidebar.
+private struct ResearchOverview: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.undoManager) private var undoManager
-    @Bindable var model: ResearchStudioModel
+    @State private var query = ""
 
     var body: some View {
-        let shown = app.research.records.records.filter { $0.matches(model.query) }
-        VStack(spacing: 0) {
-            SearchField(text: $model.query, prompt: "Recherchen durchsuchen")
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
+        let shown = app.research.records.records.filter { $0.matches(query) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Alle Recherchen")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer(minLength: 12)
+                    SearchField(text: $query, prompt: "Recherchen durchsuchen")
+                        .frame(maxWidth: 260)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 8)], alignment: .leading, spacing: 4) {
                     ForEach(shown) { item in
-                        StudioListRow(symbol: symbol(item), color: color(item), title: item.displayTitle,
-                                      subtitle: subtitle(item), isSelected: model.selectedID == item.id) {
-                            model.selectedID = item.id
-                        }
-                        .contextMenu {
-                            Button("Löschen", systemImage: "trash", role: .destructive) {
-                                app.stopResearch(item.id)
-                                app.research.records.delete(item.id, label: "Recherche löschen", undo: undoManager)
-                                if model.selectedID == item.id { model.selectedID = app.research.records.records.first?.id }
-                            }
+                        StudioListRow(symbol: ResearchStatusBadge.symbol(item), color: ResearchStatusBadge.color(item), title: item.displayTitle,
+                                      subtitle: ResearchStatusBadge.subtitle(item, progress: app.research.progress[item.id]), isSelected: false) {
+                            app.selectResearch(item.id)
                         }
                     }
                 }
-                .padding(.horizontal, 6)
-                .padding(.bottom, 12)
+                if shown.isEmpty {
+                    Text("Keine Recherche passt zur Suche.").font(.system(size: 12)).foregroundStyle(Theme.textTertiary)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// A research's state at the end of its sidebar row: a ring while it runs, a sign when it waits for the person or
+/// failed, a seal when the report is done.
+struct ResearchStatusBadge: View {
+    let research: Research
+    let progress: ResearchProgress?
+
+    var body: some View {
+        if let progress, research.phase.isRunning {
+            PodcastProgressRing(fraction: progress.fraction, size: 15)
+                .help("\(research.phase.label): \(Int((progress.fraction * 100).rounded())) % – \(progress.detail)")
+        } else {
+            switch research.phase {
+            case .rueckfrage, .fehler, .fertig, .gestoppt:
+                Image(systemName: Self.symbol(research))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(research.phase == .gestoppt ? Theme.textTertiary : Self.color(research))
+                    .help(research.phase == .fehler ? (research.error ?? "Fehler") : research.phase.label)
+            default:
+                EmptyView()
             }
         }
-        .glassColumn()
     }
 
-    private func symbol(_ item: Research) -> String {
+    static func symbol(_ item: Research) -> String {
         switch item.phase {
         case .fertig: "checkmark.seal"
         case .rueckfrage: "questionmark.bubble"
@@ -117,7 +141,7 @@ private struct ResearchList: View {
         }
     }
 
-    private func color(_ item: Research) -> Color {
+    static func color(_ item: Research) -> Color {
         switch item.phase {
         case .fertig: Theme.success
         case .rueckfrage: Theme.warning
@@ -126,8 +150,8 @@ private struct ResearchList: View {
         }
     }
 
-    private func subtitle(_ item: Research) -> String {
-        if let progress = app.research.progress[item.id] { return "\(Int(progress.fraction * 100)) % · \(progress.detail)" }
+    static func subtitle(_ item: Research, progress: ResearchProgress?) -> String {
+        if let progress { return "\(Int(progress.fraction * 100)) % · \(progress.detail)" }
         return item.phase.label + (item.sources.isEmpty ? "" : " · \(item.sources.count) Quellen")
     }
 }

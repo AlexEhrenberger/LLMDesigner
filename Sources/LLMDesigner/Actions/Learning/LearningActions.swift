@@ -29,6 +29,7 @@ extension ActionRegistry {
         register(LearningStudioOpenAction.self)
         register(LearningStudioCloseAction.self)
         registerLearningLessonActions()
+        registerLearningStudioActions()
     }
 }
 
@@ -168,6 +169,9 @@ struct LearningOverviewAction: LLMDAction {
         var courses: [CourseSummaryOutput]
     }
     struct Output: Encodable, Sendable {
+        /// The Learning Studio this is about (the open one), and the others by name.
+        var studio: String
+        var otherStudios: [String]?
         var streak: Int
         var dueNow: Int
         var disciplines: [Discipline]
@@ -175,7 +179,7 @@ struct LearningOverviewAction: LLMDAction {
         var pauses: [String]
     }
     static let descriptor = ActionDescriptor(
-        id: "learning.overview", summary: "Lernfortschritt im Überblick: Disziplinen mit Wachstum ihres Baums, Kurse mit fälligen und gelernten Karten, Tage in Folge, Pausen",
+        id: "learning.overview", summary: "Lernfortschritt des geöffneten Learning Studios im Überblick: Disziplinen mit Wachstum ihres Baums, Kurse mit fälligen und gelernten Karten, Tage in Folge, Pausen",
         kind: .read, security: learningRead, output: .freeObject(), example: "llmd learning overview", groups: ["learning.core"]
     )
     static func run(_ args: NoArgs, context: ActionContext) async throws -> Output {
@@ -187,9 +191,11 @@ struct LearningOverviewAction: LLMDAction {
                        growth: Int((library.growth(of: discipline.id).stage * 100).rounded()),
                        courses: library.courses(in: discipline.id).map { app.actionCourseSummary($0) })
         }
-        let due = library.courses.records.reduce(0) { $0 + library.queue($1.id).count }
+        let due = library.studioCourses.reduce(0) { $0 + library.queue($1.id).count }
         let pauses = library.activePauses.map { "seit \(ProjectDay.string($0.start))" + ($0.end.map { " bis \(ProjectDay.string($0))" } ?? "") + ($0.reason.isEmpty ? "" : " (\($0.reason))") }
-        return Output(streak: library.streak(), dueNow: due, disciplines: disciplines,
+        let others = library.spaces.filter { $0.id != library.currentSpaceID }.map(\.displayName)
+        return Output(studio: library.currentSpace.displayName, otherStudios: others.isEmpty ? nil : others,
+                      streak: library.streak(), dueNow: due, disciplines: disciplines,
                       withoutDiscipline: library.courses(in: nil).map { app.actionCourseSummary($0) }, pauses: pauses)
     }
 }

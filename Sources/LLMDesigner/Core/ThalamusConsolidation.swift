@@ -91,6 +91,7 @@ enum ThalamusConsolidator {
             user += "## Vorhandene Erinnerungen\n"
             user += job.memories.enumerated().map { index, memory in
                 "E\(index + 1): \(memory.title) (Thema \(memory.category))\nInhalt: \(memory.summary)\nSchlagworte: \(memory.keywords.joined(separator: ", "))"
+                    + (memory.contextNote.map { "\nAnmerkung des Nutzers: \($0)" } ?? "")
             }.joined(separator: "\n\n") + "\n\n"
         }
         // Only the day: with times, small models write "um 14:04 Uhr" into every memory.

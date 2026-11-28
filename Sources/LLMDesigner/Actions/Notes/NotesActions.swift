@@ -745,7 +745,7 @@ struct NotesStudioOpenAction: LLMDAction {
         if args.note == nil, args.todo != nil { throw RPCError.invalidParams("Für todo bitte auch note angeben.") }
         let note = try args.note.map { try app.actionNote($0) }
         let todo = try args.todo.flatMap { reference in try note?.actionTodo(reference) }
-        app.openNotesStudio()
+        app.openNotesStudio(showing: note?.id)
         if let note { app.notesStudioCommand = NotesStudioCommand(note: note.id, focusTodo: todo?.id) }
         return OKOutput(id: note?.id.uuidString)
     }

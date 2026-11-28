@@ -405,8 +405,11 @@ struct ThalamusEntriesSection: View {
                                 memory: memory,
                                 lastChatTitle: memory.chatIDs.last.flatMap { app.chat($0)?.title },
                                 onOpenChat: { if let last = memory.chatIDs.last { app.selectChat(last) } },
+                                onContext: { app.updateThalamusMemory(memory.id, of: persona.id, context: $0) },
+                                onSymbol: { app.updateThalamusMemory(memory.id, of: persona.id, symbol: .some($0)) },
                                 onDelete: { app.deleteThalamusMemory(memory.id, of: persona.id) }
                             )
+                            .id(memory.id)
                         }
                         if visibleMemories.count > shown {
                             Button("Weitere \(min(20, visibleMemories.count - shown)) anzeigen") { shown += 20 }
@@ -519,18 +522,28 @@ private struct FactRow: View {
     }
 }
 
-/// A memory in the editor: topic, dates, weight, story, course of the feelings and keywords.
+/// A memory in the editor: its symbol, topic, dates, weight, story, the person's note on it, the course of the
+/// feelings and keywords.
 private struct MemoryCard: View {
     let memory: ThalamusMemory
     let lastChatTitle: String?
     let onOpenChat: () -> Void
+    /// The note changed (written when typing pauses or the field is left).
+    let onContext: (String) -> Void
+    /// Another symbol; nil: the topic's own.
+    let onSymbol: (String?) -> Void
     let onDelete: () -> Void
     @State private var hovering = false
+    @State private var draft: String?
+    @State private var editing = false
+    @State private var commitTask: Task<Void, Never>?
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         let importance = memory.importance()
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
+                symbolMenu
                 CategoryChip(text: memory.category)
                 Text(memory.title)
                     .font(.system(size: 13, weight: .semibold))
@@ -569,6 +582,7 @@ private struct MemoryCard: View {
                 .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+            contextField
             if !memory.feelings.isEmpty {
                 FeelingCourse(points: memory.feelings)
             }
@@ -587,8 +601,106 @@ private struct MemoryCard: View {
         .onHover { hovering = $0 }
         .contextMenu {
             if lastChatTitle != nil { Button("Zum letzten Chat", systemImage: "arrow.up.right.square", action: onOpenChat) }
+            Button(memory.contextNote == nil ? "Kontext hinzufügen" : "Kontext bearbeiten", systemImage: "text.bubble") {
+                editing = true
+                fieldFocused = true
+            }
             Button("Erinnerung löschen", systemImage: "trash", role: .destructive, action: onDelete)
         }
+        .onDisappear { commit() }
+    }
+
+    /// The symbol, as a menu to choose another one.
+    private var symbolMenu: some View {
+        Menu {
+            Button("Passend zum Thema", systemImage: ThalamusSymbols.symbol(category: memory.category, title: memory.title, keywords: memory.keywords)) {
+                onSymbol(nil)
+            }
+            Divider()
+            ForEach(ThalamusSymbols.choices, id: \.self) { symbol in
+                Button { onSymbol(symbol) } label: {
+                    if symbol == memory.symbol { Label(symbol, systemImage: "checkmark") } else { Label(symbol, systemImage: symbol) }
+                }
+            }
+        } label: {
+            Image(systemName: memory.displaySymbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 26, height: 26)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent.opacity(0.13)))
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Symbol der Erinnerung – klicken, um ein anderes zu wählen")
+    }
+
+    /// The person's own words about the memory. Shown when there are some, or while writing them.
+    @ViewBuilder
+    private var contextField: some View {
+        let text = draft ?? memory.context ?? ""
+        if editing || !text.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "text.bubble")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                TextField("Kontext, z. B. „Diese Erinnerung behandelt meinen Roman und ist fiktiv“", text: Binding(
+                    get: { draft ?? memory.context ?? "" },
+                    set: { value in
+                        draft = value
+                        scheduleCommit()
+                    }
+                ), axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1...6)
+                .focused($fieldFocused)
+                .onSubmit { commit() }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accent.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.accent.opacity(fieldFocused ? 0.45 : 0.18)))
+            .onChange(of: fieldFocused) { _, focused in
+                if !focused {
+                    commit()
+                    if (memory.context ?? "").isEmpty { editing = false }
+                }
+            }
+            .help("Was du hier schreibst, liest die Persona zusammen mit der Erinnerung, und die Verdichtung behält es.")
+        } else {
+            Button {
+                editing = true
+                fieldFocused = true
+            } label: {
+                Label("Kontext hinzufügen", systemImage: "plus.bubble")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .opacity(hovering ? 1 : 0)
+            .help("Etwas zur Erinnerung dazuschreiben, z. B. dass sie von deinem Roman handelt und fiktiv ist")
+        }
+    }
+
+    private func scheduleCommit() {
+        commitTask?.cancel()
+        commitTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            commit()
+        }
+    }
+
+    private func commit() {
+        commitTask?.cancel()
+        commitTask = nil
+        guard let draft else { return }
+        self.draft = nil
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines) != (memory.context ?? "") { onContext(draft) }
     }
 
     private var dates: String {

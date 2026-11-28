@@ -50,12 +50,16 @@ enum SidebarEntry: Identifiable {
     case chat(Chat)
     case document(WriterDocument)
     case podcast(Podcast)
+    case note(Note)
+    case research(Research)
 
     var id: UUID {
         switch self {
         case .chat(let chat): chat.id
         case .document(let document): document.id
         case .podcast(let podcast): podcast.id
+        case .note(let note): note.id
+        case .research(let research): research.id
         }
     }
 
@@ -64,6 +68,8 @@ enum SidebarEntry: Identifiable {
         case .chat(let chat): chat.updatedAt
         case .document(let document): document.updatedAt
         case .podcast(let podcast): podcast.updatedAt
+        case .note(let note): note.updatedAt
+        case .research(let research): research.updatedAt
         }
     }
 
@@ -72,6 +78,8 @@ enum SidebarEntry: Identifiable {
         case .chat(let chat): chat.folderID
         case .document(let document): document.folderID
         case .podcast(let podcast): podcast.folderID
+        case .note(let note): note.folderID
+        case .research(let research): research.folderID
         }
     }
 }
@@ -511,13 +519,19 @@ final class AppModel {
     var projectCommand: ProjectCommand?
     /// The project page is being arranged: blocks show their handles.
     var projectPageEditing = false
-    /// The category "Projekte" in the sidebar is folded.
+    /// The category "Collections" in the sidebar (projects, Learning Studios, novel worlds, accounts) is folded.
     var projectsSectionCollapsed: Bool {
         didSet { settings.set(projectsSectionCollapsed, forKey: Keys.projectsSectionCollapsed) }
     }
+    /// The novel world open in Stories Studio, for the sidebar (the studio's own model holds it).
+    var storiesWorldID: UUID?
     /// PodcastStudio is shown in the main area, with `selectedPodcastID` open (see AppModel+Podcast.swift).
     var podcastStudioOpen = false
     var selectedPodcastID: UUID?
+    /// The note open in the Notes studio; nil shows all notes (see AppModel+Notes.swift).
+    var selectedNoteID: UUID?
+    /// The research open in Rechercherista; nil shows all of them (see AppModel+Research.swift).
+    var selectedResearchID: UUID?
     /// How far the running and waiting podcasts are.
     var podcastProgress: [UUID: PodcastProgress] = [:]
     /// Podcasts whose cast the model is proposing.
@@ -659,8 +673,11 @@ final class AppModel {
     @ObservationIgnored let research = ResearchLibrary()
     /// Learning Studio: disciplines, courses, flash cards and their schedule.
     @ObservationIgnored let learning = LearningLibrary()
-    /// FinanceStudio: the account's bookings, categories and the plan of income, fixed costs, projects and goals.
-    @ObservationIgnored let finance = FinanceLibrary()
+    /// FinanceStudio's accounts, one folder each (see FinanceAccounts.swift).
+    @ObservationIgnored let financeAccounts: FinanceAccountList
+    /// FinanceStudio: the open account's bookings, categories and the plan of income, fixed costs, projects and goals.
+    /// Another account opened replaces it (see `selectFinanceAccount`).
+    var finance: FinanceLibrary
     /// Learning Studio's automatic course creation from a PDF, lesson by lesson (see AppModel+CourseBuild.swift).
     @ObservationIgnored let courseBuild = CourseBuildCenter()
     /// Lesson tests: questions being written, answers being graded (see AppModel+LessonTest.swift).
@@ -727,6 +744,9 @@ final class AppModel {
     @ObservationIgnored var handoutTask: Task<Void, Never>?
 
     init() {
+        let accounts = FinanceAccountList()
+        financeAccounts = accounts
+        finance = FinanceLibrary(folder: accounts.folder(of: accounts.currentID))
         let defaults = settings
         // Before there was a choice the app was always dark.
         let appearance = defaults.string(forKey: Keys.appearance).flatMap(AppAppearance.init(rawValue:)) ?? .dark
@@ -793,8 +813,13 @@ final class AppModel {
         removeUnusedAttachments()
         // Notes are small and the title bars of documents show their rings, so they are read at once.
         notes.loadIfNeeded()
-        // Podcasts are entries of the sidebar.
+        // Podcasts and researches are entries of the sidebar; Collections lists the Learning Studios, novel worlds and
+        // accounts (only their names are needed, but a world's file is the world).
         podcasts.loadIfNeeded()
+        research.loadIfNeeded()
+        learning.loadSpacesIfNeeded()
+        stories.loadIfNeeded()
+        bindFinanceAccount()
         git.app = self
         git.start()
         startAgents()
@@ -998,10 +1023,19 @@ final class AppModel {
 
     /// Chats and documents of the sidebar matching the search, newest first.
     var sidebarEntries: [SidebarEntry] {
+        let query = chatSearchQuery
         let entries = chats.filter(chatMatchesSearch).map(SidebarEntry.chat)
-            + documents.filter { $0.matches(chatSearchQuery) }.map(SidebarEntry.document)
-            + podcasts.podcasts.filter { $0.matches(chatSearchQuery) }.map(SidebarEntry.podcast)
+            + documents.filter { $0.matches(query) }.map(SidebarEntry.document)
+            + podcasts.podcasts.filter { $0.matches(query) }.map(SidebarEntry.podcast)
+            + notes.notes.filter { $0.matches(query) }.map(SidebarEntry.note)
+            + research.records.records.filter { $0.matches(query) }.map(SidebarEntry.research)
         return entries.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Everything the sidebar lists among chats and documents, search left aside.
+    var allSidebarEntries: [SidebarEntry] {
+        chats.map(SidebarEntry.chat) + documents.map(SidebarEntry.document) + podcasts.podcasts.map(SidebarEntry.podcast)
+            + notes.notes.map(SidebarEntry.note) + research.records.records.map(SidebarEntry.research)
     }
 
     /// Chats and documents outside any folder, grouped by date.
