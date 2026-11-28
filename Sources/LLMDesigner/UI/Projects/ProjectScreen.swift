@@ -99,6 +99,8 @@ private struct ProjectTopBar: View {
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)
         .padding(.trailing, 12)
         .frame(height: Theme.titleBarHeight)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.bottom, Theme.topBarBottomPadding)
         .background(WindowDragArea())
@@ -269,6 +271,9 @@ private struct ProjectPage: View {
                     scrollTarget = nil
                 }
             }
+            // The room offered, not the page's own width: the grid takes its width from here and would otherwise
+            // hold the page at the widest it ever was.
+            .frame(minWidth: 0, maxWidth: .infinity)
             .background(ProjectPageBackground(design: project.design, accent: accent).ignoresSafeArea())
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .tint(accent)

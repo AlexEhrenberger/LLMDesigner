@@ -20,6 +20,10 @@ struct ProjectGrid: View {
     private var rowHeight: CGFloat { ProjectLook.rowHeight }
     private var columnWidth: CGFloat { (width - CGFloat(ProjectGridFrame.columns - 1) * gap) / CGFloat(ProjectGridFrame.columns) }
     private var stacked: Bool { width < ProjectLook.stackedWidth }
+    /// The columns a block needs at this width so it doesn't get narrower than `ProjectLook.minimumBlockWidth`.
+    private var minimumColumns: Int {
+        Int(((ProjectLook.minimumBlockWidth + gap) / (columnWidth + gap)).rounded(.up))
+    }
 
     var body: some View {
         if let project = app.projects.project(projectID) {
@@ -34,7 +38,8 @@ struct ProjectGrid: View {
                     }
                 }
             } else {
-                let shown = layout(project.blocks)
+                // While arranging the page shows the grid as stored, so a drag lands where it is seen.
+                let shown = editing ? layout(project.blocks) : ProjectLayout.reflow(project.blocks, minimumColumns: minimumColumns)
                 let rows = max(ProjectLayout.rows(of: shown) + (editing ? 2 : 0), 1)
                 ZStack(alignment: .topLeading) {
                     if editing { gridGuides(rows: rows) }

@@ -164,6 +164,44 @@ enum ProjectLayout {
 
     /// The rows the page needs.
     static func rows(of blocks: [ProjectBlock]) -> Int { blocks.map(\.frame.maxY).max() ?? 0 }
+
+    /// The page as shown in a narrower window, where a block may not get fewer than `minimumColumns` columns. The file
+    /// keeps its arrangement; only the view flows, in the order of the page. Blocks that are wide enough keep their
+    /// width; with room for only two side by side every block takes half or all of a row, so none leaves an odd gap.
+    /// Without a block that would get too narrow the page stays exactly as arranged.
+    static func reflow(_ blocks: [ProjectBlock], minimumColumns: Int) -> [ProjectBlock] {
+        let columns = ProjectGridFrame.columns
+        guard blocks.contains(where: { $0.frame.width < minimumColumns }) else { return blocks }
+        let half = columns / 2
+        let step = minimumColumns <= columns / 3 ? 1 : half
+        func width(_ width: Int) -> Int {
+            if minimumColumns > half { return columns }
+            if minimumColumns > columns / 3 { return width <= half ? half : columns }
+            return min(columns, max(width, minimumColumns))
+        }
+        var placed: [ProjectBlock] = []
+        // A block never goes above the one before it, so the page reads in the same order.
+        var cursor = 0
+        for var block in blocks.sorted(by: { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) }) {
+            let width = width(block.frame.width)
+            let preferred = min(block.frame.x / step * step, columns - width)
+            let starts = [preferred] + stride(from: 0, through: columns - width, by: step).filter { $0 != preferred }
+            var y = cursor
+            search: while true {
+                for x in starts {
+                    let frame = ProjectGridFrame(x: x, y: y, width: width, height: block.frame.height)
+                    if !placed.contains(where: { $0.frame.overlaps(frame) }) {
+                        block.frame = frame
+                        break search
+                    }
+                }
+                y += 1
+            }
+            cursor = block.frame.y
+            placed.append(block)
+        }
+        return placed
+    }
 }
 
 // MARK: - Changes

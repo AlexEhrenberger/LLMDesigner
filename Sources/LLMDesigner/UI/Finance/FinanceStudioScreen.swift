@@ -304,7 +304,8 @@ private struct FinanceFilterBar: View {
 
     var body: some View {
         let filter = model.filter
-        HStack(spacing: 8) {
+        // Wraps into a second row in a narrow window instead of pushing the studio wider than the window.
+        ToolbarFlow(spacing: 8, rowSpacing: 6, leading: true) {
             Picker("Zeitraum", selection: Binding(get: { filter.from == nil && filter.to == nil ? filter.period.kind : nil }, set: { kind in
                 guard let kind else { return }
                 model.filter.from = nil
@@ -334,7 +335,7 @@ private struct FinanceFilterBar: View {
             } else if filter.from != nil || filter.to != nil {
                 chip("\(filter.from?.german ?? "…") – \(filter.to?.german ?? "…")") { model.filter.from = nil; model.filter.to = nil }
             }
-            Divider().frame(height: 18)
+            ToolbarDivider().toolbarDivider()
             Picker("Richtung", selection: $model.filter.direction) {
                 ForEach(FinanceFilter.Direction.allCases) { direction in Text(direction.label).tag(direction) }
             }
@@ -356,7 +357,7 @@ private struct FinanceFilterBar: View {
             if let group = filter.group {
                 chip(analysis.groups[group]?.name ?? group) { model.filter.group = nil }
             }
-            Spacer(minLength: 6)
+            HStack(spacing: 8) {
             if app.finance.categorizing {
                 ProgressView().controlSize(.small)
                 Text("Modell ordnet ein …").font(.system(size: 11.5)).foregroundStyle(Theme.textTertiary)
@@ -381,6 +382,8 @@ private struct FinanceFilterBar: View {
             IconButton(systemName: model.chartShown ? "chevron.up" : "chart.bar", help: model.chartShown ? "Diagramm ausblenden" : "Diagramm zeigen", size: 11, frameSize: 24) {
                 withAnimation(.snappy(duration: 0.2)) { model.chartShown.toggle() }
             }
+            }
+            .toolbarTrailing()
         }
     }
 
@@ -476,7 +479,8 @@ private struct FinanceBookingTable: View {
                 }
                 .help(entry.booking.purpose)
             }
-            .width(min: 200, ideal: 360)
+            // A small ideal width: the table starts at the sum of its ideals, and wider than the window it cut off the amounts.
+            .width(min: 160, ideal: 220)
             TableColumn("Kategorie") { entry in
                 Menu {
                     FinanceCategoryItems(categories: finance.state.categories, cents: entry.booking.cents, none: "Keine eigene Kategorie") { key in
@@ -597,7 +601,7 @@ private struct FinanceGroupTable: View {
                     }
                 }
             }
-            .width(min: 180, ideal: 300)
+            .width(min: 150, ideal: 200)
             TableColumn("Kategorie") { group in
                 Menu {
                     FinanceCategoryItems(categories: finance.state.categories, cents: group.total == 0 ? -1 : group.total, none: "Zuordnung lösen") { key in

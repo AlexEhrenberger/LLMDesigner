@@ -51,6 +51,8 @@ struct ProjectBoard: View {
             }
             .animation(.smooth(duration: 0.25), value: selectedTask)
             .background(LinearGradient(colors: [project.accent.color.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom))
+            // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+            .frame(minWidth: 0, maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .tint(project.accent.color)
         }

@@ -84,6 +84,8 @@ struct GitStudioScreen: View {
             }
         }
         .background(Theme.canvas)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: git.status?.head ?? "") { await load(more: false) }
         // A new selection cancels the loading of the previous one, so an older answer can't overwrite the list.

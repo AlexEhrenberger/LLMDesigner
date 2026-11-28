@@ -113,14 +113,12 @@ struct PowerPanel: View {
     }
 }
 
-/// Every module in two rows: in one row thirteen icons and names were squeezed past legibility in a narrow panel.
+/// Every module, in as many rows as the panel's width needs: with a fixed count per row the names of fifteen
+/// modules were squeezed past legibility, and in a narrow panel the last ones were cut off.
 private struct PowerModulePicker: View {
     @Environment(AppModel.self) private var app
 
-    private static let columns = Array(
-        repeating: GridItem(.flexible(), spacing: 2),
-        count: (PowerModule.allCases.count + 1) / 2
-    )
+    private static let columns = [GridItem(.adaptive(minimum: 64), spacing: 2)]
 
     var body: some View {
         LazyVGrid(columns: Self.columns, spacing: 2) {

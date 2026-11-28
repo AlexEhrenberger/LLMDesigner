@@ -127,7 +127,10 @@ struct RootView: View {
                 case .personas: PersonaLibraryScreen()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A screen gets the room that is left and never more: one that measured itself and kept that width
+            // pushed the sidebars out of a narrower window, which then cut them off on both sides.
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             // Opening a document switches at once; only closing it fades back to the chat.
             .animation(app.selectedDocumentID == nil ? .easeInOut(duration: 0.4) : nil, value: app.selectedDocumentID == nil)
             .animation(.easeInOut(duration: 0.25), value: app.citationStudioOpen)
@@ -167,6 +170,8 @@ struct RootView: View {
                 SidebarView()
             }
         }
+        // The window's width, not the content's, decides which sidebar folds.
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { workspaceWidth = $0 }
         .onChange(of: foldingKey) { _, _ in foldSidebars() }

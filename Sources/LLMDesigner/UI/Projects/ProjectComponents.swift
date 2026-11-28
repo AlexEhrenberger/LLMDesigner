@@ -16,6 +16,9 @@ enum ProjectLook {
     static let gap: CGFloat = 14
     /// Below this width the page stacks its blocks.
     static let stackedWidth: CGFloat = 640
+    /// The narrowest a block may get before the page flows it into the next row: a chart, a list or a progress picture
+    /// needs this much to stay legible.
+    static let minimumBlockWidth: CGFloat = 250
 
     /// The font of a block's text: the block's own style over the page's typeface.
     static func font(_ style: ProjectTextStyle, page: ProjectDesign, size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {

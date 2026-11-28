@@ -128,6 +128,27 @@ struct ProjectTests {
         #expect(ProjectLayout.freeFrame(width: 12, height: 1, in: blocks) == ProjectGridFrame(x: 0, y: 2, width: 12, height: 1))
     }
 
+    @Test func narrowPageFlowsBlocksWithoutOverlapsInPageOrder() {
+        let blocks = Project.starter(title: "Schmal").blocks
+        // Wide enough for every block: exactly as arranged.
+        #expect(ProjectLayout.reflow(blocks, minimumColumns: 4) == blocks)
+        let order = blocks.map(\.id)
+        for minimum in [5, 7] {
+            let flowed = ProjectLayout.reflow(blocks, minimumColumns: minimum)
+            #expect(flowed.map(\.id) == order)
+            #expect(flowed.map(\.frame.height) == blocks.map(\.frame.height))
+            for (index, block) in flowed.enumerated() {
+                #expect(block.frame.width >= minimum)
+                #expect(!flowed[(index + 1)...].contains { $0.frame.overlaps(block.frame) })
+                if index > 0 { #expect(block.frame.y >= flowed[index - 1].frame.y) }
+            }
+        }
+        // Two side by side: halves and whole rows only. One per row: all whole rows, one under the other.
+        #expect(Set(ProjectLayout.reflow(blocks, minimumColumns: 5).map(\.frame.width)) == [6, 12])
+        let stacked = ProjectLayout.reflow(blocks, minimumColumns: 7)
+        #expect(stacked.allSatisfy { $0.frame.width == 12 && $0.frame.x == 0 })
+    }
+
     @Test func starterPageHasItsBlocksAndAList() {
         let project = Project.starter(title: "Neu")
         #expect(project.blocks.count == 8)

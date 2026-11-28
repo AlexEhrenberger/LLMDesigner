@@ -68,6 +68,8 @@ private struct PodcastTopBar: View {
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)
         .padding(.trailing, 12)
         .frame(height: Theme.titleBarHeight)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.bottom, Theme.topBarBottomPadding + 4)
         .background(WindowDragArea())

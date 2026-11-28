@@ -26,6 +26,8 @@ private struct StoryPageHead<Leading: View>: View {
         }
         .padding(.horizontal, 24)
         .frame(height: 44)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }

@@ -31,11 +31,13 @@ struct StudioTopBar<Center: View, Trailing: View>: View {
                 .lineLimit(1)
                 .fixedSize()
             if width >= 820, let detail, !detail.isEmpty {
+                // Gives way first: it shortens before the tabs or buttons would have to.
                 Text(detail)
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
-                    .fixedSize()
+                    .truncationMode(.tail)
+                    .layoutPriority(-1)
             }
             Spacer(minLength: 12)
             center
@@ -48,6 +50,8 @@ struct StudioTopBar<Center: View, Trailing: View>: View {
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)
         .padding(.trailing, 12)
         .frame(height: Theme.titleBarHeight)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.bottom, Theme.topBarBottomPadding + 4)
         .background(WindowDragArea())

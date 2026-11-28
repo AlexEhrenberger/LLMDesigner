@@ -231,6 +231,10 @@ private struct DataBlockPage: View {
     let model: DataStudioModel
     @State private var renamingKey = false
     @State private var draggedField: UUID?
+    @State private var width: CGFloat = 1000
+
+    /// In a narrow window the placeholder column gives way to the value; its copy button stays.
+    private var compact: Bool { width < 720 }
 
     var body: some View {
         let studio = app.dataStudio
@@ -241,16 +245,16 @@ private struct DataBlockPage: View {
                     StudioCard(title: "Felder", symbol: "list.bullet.rectangle", trailing: AnyView(addFieldMenu)) {
                         VStack(spacing: 0) {
                             HStack(spacing: 8) {
-                                Text("Feld").frame(width: 170, alignment: .leading)
+                                Text("Feld").frame(width: compact ? 130 : 170, alignment: .leading)
                                 Text("Wert").frame(maxWidth: .infinity, alignment: .leading)
-                                Text("Platzhalter").frame(width: 190, alignment: .leading)
+                                if !compact { Text("Platzhalter").frame(width: 190, alignment: .leading) }
                                 Color.clear.frame(width: 48)
                             }
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(Theme.textTertiary)
                             .padding(.bottom, 6)
                             ForEach(block.fields) { field in
-                                DataFieldRow(blockID: blockID, field: field, blockKey: block.key)
+                                DataFieldRow(blockID: blockID, field: field, blockKey: block.key, compact: compact)
                                     .onDrag {
                                         draggedField = field.id
                                         return NSItemProvider(object: DataRef(block: block.key, field: field.key).token as NSString)
@@ -284,6 +288,8 @@ private struct DataBlockPage: View {
                 .frame(maxWidth: 980, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
     }
 
@@ -318,7 +324,8 @@ private struct DataBlockPage: View {
                 TextField("Name des Datenblocks", text: binding(\.name))
                     .textFieldStyle(.plain)
                     .font(.system(size: 22, weight: .semibold))
-                HStack(spacing: 10) {
+                // Key, group and the buttons wrap into a second row rather than squeezing the key onto two lines.
+                ToolbarFlow(spacing: 10, rowSpacing: 6, leading: true) {
                     Button {
                         renamingKey = true
                     } label: {
@@ -332,6 +339,7 @@ private struct DataBlockPage: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                        .fixedSize()
                     }
                     .buttonStyle(.plain)
                     .help("Das Kürzel, mit dem Texte diesen Datenblock nennen")
@@ -343,21 +351,24 @@ private struct DataBlockPage: View {
                             .font(.system(size: 12.5))
                             .frame(width: 180)
                     }
-                    Spacer(minLength: 0)
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(block.composed, forType: .string)
-                    } label: {
-                        Label("Kopieren", systemImage: "doc.on.doc").font(.system(size: 12))
+                    HStack(spacing: 10) {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(block.composed, forType: .string)
+                        } label: {
+                            Label("Kopieren", systemImage: "doc.on.doc").font(.system(size: 12))
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Den ganzen Datenblock als Text kopieren")
+                        Button {
+                            model.blockID = app.duplicateDataBlock(blockID)?.id
+                        } label: {
+                            Label("Duplizieren", systemImage: "plus.square.on.square").font(.system(size: 12))
+                        }
+                        .buttonStyle(.borderless)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Den ganzen Datenblock als Text kopieren")
-                    Button {
-                        model.blockID = app.duplicateDataBlock(blockID)?.id
-                    } label: {
-                        Label("Duplizieren", systemImage: "plus.square.on.square").font(.system(size: 12))
-                    }
-                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .toolbarTrailing()
                 }
             }
         }
@@ -404,11 +415,12 @@ private struct DataBlockPage: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(width: 240, alignment: .leading)
+                .frame(minWidth: 140, idealWidth: 240, maxWidth: 240, alignment: .leading)
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.elevated))
             }
-            HStack(spacing: 6) {
+            // Ten field buttons in one row were wider than a narrow window: they wrap.
+            FlowLayout(spacing: 6, lineSpacing: 2) {
                 Text("Felder:").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
                 ForEach(block.fields.prefix(10)) { field in
                     Button("{\(field.key)}") {
@@ -473,6 +485,7 @@ private struct DataFieldRow: View {
     let blockID: UUID
     let field: DataField
     let blockKey: String
+    var compact = false
     @State private var editingKey = false
 
     var body: some View {
@@ -497,10 +510,11 @@ private struct DataFieldRow: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
             }
-            .frame(width: 170, alignment: .leading)
+            .frame(width: compact ? 130 : 170, alignment: .leading)
             .padding(.top, 5)
             valueInput
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if !compact {
             Button {
                 editingKey = true
             } label: {
@@ -515,6 +529,7 @@ private struct DataFieldRow: View {
             .padding(.top, 6)
             .help("Kürzel des Feldes ändern; ziehen setzt das Feld in einen Text ein")
             .popover(isPresented: $editingKey) { FieldKeyPopover(blockID: blockID, field: field) }
+            }
             HStack(spacing: 2) {
                 IconButton(systemName: "doc.on.doc", help: "Platzhalter kopieren", size: 11, frameSize: 22) {
                     NSPasteboard.general.clearContents()

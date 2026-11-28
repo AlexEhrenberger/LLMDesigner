@@ -6,11 +6,12 @@ struct StoryElementBrowser: View {
     let world: StoryWorld
     let model: StoriesStudioModel
     let library: StoryLibrary
+    @Environment(\.storiesNarrow) private var narrow
 
     var body: some View {
         HStack(spacing: 0) {
             StoryElementList(kind: kind, world: world, model: model, library: library)
-                .frame(width: 232)
+                .frame(width: narrow ? 190 : 232)
             Rectangle().fill(Theme.border).frame(width: 1)
             Group {
                 if let id = model.selected[kind], world.exists(StoryRef(kind: kind, id: id)) {
@@ -151,10 +152,15 @@ private struct StoryElementList: View {
                 Text(kind.title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .fixedSize()
+                // The question gives way in a narrow column rather than breaking the kind's name.
                 Text(kind.question)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
-                Spacer()
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+                Spacer(minLength: 0)
                 IconButton(systemName: "plus", help: "Neue:n \(kind.singular) anlegen", size: 12.5, frameSize: 26) { add() }
             }
             .padding(.horizontal, 12)

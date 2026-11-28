@@ -81,6 +81,9 @@ final class StoriesStudioModel {
 struct StoriesStudioScreen: View {
     @Environment(AppModel.self) private var app
     @State private var model = StoriesStudioModel()
+    @State private var width: CGFloat = 1200
+
+    private var narrow: Bool { width < 900 }
 
     private static let lastWorldKey = "storiesLastWorld"
 
@@ -91,10 +94,15 @@ struct StoriesStudioScreen: View {
             if let world = model.world(in: library) {
                 HStack(spacing: 0) {
                     StoryNavigator(world: world, model: model, library: library)
-                        .frame(width: 236)
+                        .frame(width: narrow ? 196 : 236)
                     StoryPageHost(world: world, model: model, library: library)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                // In a narrow window the navigator and the element list give up some width, so the page beside them
+                // keeps enough room instead of pushing the studio past the window's edge.
+                .environment(\.storiesNarrow, narrow)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             } else {
                 emptyState(library)
             }
@@ -220,6 +228,8 @@ private struct StoriesTopBar: View {
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)
         .padding(.trailing, 12)
         .frame(height: Theme.titleBarHeight)
+        // Measures the room offered, not the content: a bar wider than the window kept its wide layout for good.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.bottom, Theme.topBarBottomPadding + 4)
         .background(WindowDragArea())
@@ -300,5 +310,17 @@ private struct StoriesTopBar: View {
         parts.append("\(world.figures.count) \(world.figures.count == 1 ? "Figur" : "Figuren")")
         parts.append("\(world.events.count) Events")
         return parts.joined(separator: " · ")
+    }
+}
+
+private struct StoriesNarrowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Stories Studio in a narrow window: its side columns are narrower.
+    var storiesNarrow: Bool {
+        get { self[StoriesNarrowKey.self] }
+        set { self[StoriesNarrowKey.self] = newValue }
     }
 }

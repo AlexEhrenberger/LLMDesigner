@@ -305,7 +305,8 @@ private struct ResearchDraft: View {
                     StudioField(placeholder: "z. B. im Sinne der Kognitionswissenschaft", text: $focus)
                 }
                 Text("Quellen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary)
-                HStack(spacing: 10) {
+                // The tiles wrap in a narrow window instead of pushing the page wider than it.
+                FlowLayout(spacing: 10, lineSpacing: 10) {
                     ForEach(ResearchSourceKind.allCases) { kind in
                         let on = item.sourceKinds.contains(kind)
                         Button {
@@ -327,7 +328,7 @@ private struct ResearchDraft: View {
                         .disabled(item.restricted && kind != .wikipedia)
                     }
                 }
-                HStack(spacing: 16) {
+                ToolbarFlow(spacing: 16, rowSpacing: 8, leading: true) {
                     Picker("Tiefe", selection: Binding(get: { item.depth }, set: { depth in app.research.records.update(researchID) { $0.depth = depth } })) {
                         ForEach(ResearchDepth.allCases) { Text($0.label).tag($0) }
                     }

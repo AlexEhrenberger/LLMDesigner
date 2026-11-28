@@ -61,7 +61,8 @@ private struct PodcastHeader: View {
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border))
                 .disabled(locked)
             }
-            HStack(spacing: 16) {
+            // Length, voice and language wrap as groups in a narrow window; squeezed, their labels broke mid-word.
+            ToolbarFlow(spacing: 16, rowSpacing: 8, leading: true) {
                 HStack(spacing: 8) {
                     Text("Länge")
                         .font(.system(size: 12))
@@ -95,8 +96,8 @@ private struct PodcastHeader: View {
                     .labelsHidden()
                     .fixedSize()
                 }
-                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(locked)
             HStack(spacing: 16) {
                 Toggle("Denkmodus", isOn: Binding(get: { podcast.thinking }, set: { on in app.podcasts.update(podcast.id) { $0.thinking = on } }))
