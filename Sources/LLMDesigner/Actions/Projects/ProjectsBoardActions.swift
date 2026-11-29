@@ -190,10 +190,7 @@ struct ProjectsTodoListDeleteAction: LLMDAction {
     static func run(_ args: Args, context: ActionContext) async throws -> OKOutput {
         let project = try context.app.actionProject(args.project)
         let list = try project.actionTodoList(args.list)
-        try context.changeProject(project.id, label: "ToDo-Liste löschen") { project in
-            project.todoLists.removeAll { $0.id == list.id }
-            for index in project.blocks.indices where project.blocks[index].listID == list.id { project.blocks[index].listID = nil }
-        }
+        try context.changeProject(project.id, label: "ToDo-Liste löschen") { $0.removeTodoList(list.id) }
         return OKOutput(id: list.id.uuidString)
     }
 }
@@ -320,9 +317,7 @@ struct ProjectsTodoDeleteAction: LLMDAction {
     static func run(_ args: Args, context: ActionContext) async throws -> OKOutput {
         let project = try context.app.actionProject(args.project)
         let todo = try project.actionTodo(args.todo, list: args.list)
-        try context.changeProject(project.id, label: "ToDo löschen") { project in
-            for index in project.todoLists.indices { project.todoLists[index].todos.removeAll { $0.id == todo.id } }
-        }
+        try context.changeProject(project.id, label: "ToDo löschen") { $0.removeTodo(todo.id) }
         return OKOutput(id: todo.id.uuidString)
     }
 }

@@ -281,6 +281,16 @@ extension Project {
         }
     }
 
+    mutating func removeTodo(_ id: UUID) {
+        for index in todoLists.indices { todoLists[index].todos.removeAll { $0.id == id } }
+    }
+
+    /// Removes a list with its to-dos; blocks that showed it stay on the page, empty, so the layout keeps its shape.
+    mutating func removeTodoList(_ id: UUID) {
+        todoLists.removeAll { $0.id == id }
+        for index in blocks.indices where blocks[index].listID == id { blocks[index].listID = nil }
+    }
+
     mutating func updateMilestone(_ id: UUID, _ change: (inout ProjectMilestone) -> Void) {
         guard let index = milestones.firstIndex(where: { $0.id == id }) else { return }
         change(&milestones[index])

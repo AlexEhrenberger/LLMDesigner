@@ -180,6 +180,9 @@ struct ProjectBlockInspector: View {
                     }
                 }
                 .font(.system(size: 11.5))
+                if let listID = block.listID, let list = project.todoList(listID) {
+                    ProjectTodoListDeleteButton(projectID: projectID, list: list)
+                }
             }
         case .sticky:
             section("Papier") {
@@ -296,6 +299,44 @@ struct ProjectBlockInspector: View {
             IconButton(systemName: "minus.circle", help: "Entfernen", size: 11, frameSize: 20) {
                 change("Wert entfernen") { $0.chart?.entries.removeAll { $0.id == entryID } }
             }
+        }
+    }
+}
+
+/// Deleting a whole list asks once inline instead of in a dialog: a sheet or alert on top of
+/// the inspector popover would close the popover first.
+private struct ProjectTodoListDeleteButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.undoManager) private var undoManager
+    let projectID: UUID
+    let list: ProjectTodoList
+    @State private var asking = false
+
+    var body: some View {
+        if asking {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(list.todos.isEmpty ? "„\(list.displayTitle)“ löschen?" : "„\(list.displayTitle)“ mit \(list.todos.count) ToDos löschen?")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.textSecondary)
+                HStack(spacing: 8) {
+                    Button("Löschen", role: .destructive) {
+                        let listID = list.id
+                        app.projects.change(projectID, "ToDo-Liste löschen", undo: undoManager) { $0.removeTodoList(listID) }
+                        asking = false
+                    }
+                    Button("Abbrechen") { asking = false }
+                }
+                .font(.system(size: 11.5))
+            }
+        } else {
+            Button {
+                asking = true
+            } label: {
+                Label("Liste löschen", systemImage: "trash")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.danger)
+            }
+            .buttonStyle(.plain)
         }
     }
 }

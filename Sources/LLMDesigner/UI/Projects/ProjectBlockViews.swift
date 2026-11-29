@@ -184,6 +184,20 @@ private struct ProjectTodoRow: View {
                     app.projects.change(projectID, "Fälligkeit ändern", undo: undoManager) { $0.updateTodo(todoID) { $0.due = date } }
                 }
             }
+            // A direct button, because a menu is one click more and was the part that misbehaved.
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { deleteTodo() }
+            } label: {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("ToDo löschen")
+            .opacity(hovering ? 1 : 0)
+            .allowsHitTesting(hovering)
             // Always in the hierarchy, only faded out: removing the menu when the hover ends would
             // also close it, because opening the menu itself ends the hover.
             Menu {
@@ -224,11 +238,12 @@ private struct ProjectTodoRow: View {
             }
         }
         Divider()
-        Button("ToDo löschen", systemImage: "trash", role: .destructive) {
-            app.projects.change(projectID, "ToDo löschen", undo: undoManager) { project in
-                for index in project.todoLists.indices { project.todoLists[index].todos.removeAll { $0.id == todoID } }
-            }
-        }
+        Button("ToDo löschen", systemImage: "trash", role: .destructive) { deleteTodo() }
+    }
+
+    private func deleteTodo() {
+        let todoID = todo.id
+        app.projects.change(projectID, "ToDo löschen", undo: undoManager) { $0.removeTodo(todoID) }
     }
 }
 
