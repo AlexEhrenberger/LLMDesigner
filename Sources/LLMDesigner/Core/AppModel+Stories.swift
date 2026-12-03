@@ -57,9 +57,10 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// The sidebar's Collections have something to show: a project, a novel world, an account, or Learning Studio once
-    /// it was used (the one empty studio every library starts with doesn't count).
+    /// The sidebar's Collections have something to show: a project, a novel world, an account, a calendar, an address
+    /// book, or Learning Studio once it was used (the one empty studio every library starts with doesn't count).
     var hasCollections: Bool {
         !projects.projects.isEmpty || !stories.worlds.isEmpty || !financeAccounts.accounts.isEmpty || learning.isInUse
+            || !calendars.records.isEmpty || !addressBooks.records.isEmpty
     }
 }

@@ -511,6 +511,19 @@ final class AppModel {
     /// FinanceStudio takes the main area (see AppModel+Finance.swift).
     var financeStudioOpen = false
     var financeStudioCommand: FinanceStudioCommand?
+    /// The calendar takes the main area, showing `openCalendarID` (see AppModel+Calendar.swift).
+    var calendarStudioOpen = false
+    var calendarStudioCommand: CalendarStudioCommand?
+    /// The calendar shown last; new events and actions without a calendar go there. Kept in the library's settings.
+    var openCalendarID: UUID? {
+        didSet { settings.set(openCalendarID?.uuidString, forKey: CalendarSettings.openKey) }
+    }
+    /// The address book takes the main area, showing `openAddressBookID` (see AppModel+Contacts.swift).
+    var contactsStudioOpen = false
+    var contactsStudioCommand: ContactsStudioCommand?
+    var openAddressBookID: UUID? {
+        didSet { settings.set(openAddressBookID?.uuidString, forKey: ContactsSettings.openKey) }
+    }
     /// The project shown in the main area (see AppModel+Projects.swift).
     var openProjectID: UUID?
     /// Its page or its board of tasks.
@@ -519,7 +532,8 @@ final class AppModel {
     var projectCommand: ProjectCommand?
     /// The project page is being arranged: blocks show their handles.
     var projectPageEditing = false
-    /// The category "Collections" in the sidebar (projects, Learning Studios, novel worlds, accounts) is folded.
+    /// The category "Collections" in the sidebar (projects, Learning Studios, novel worlds, accounts, calendars, address
+    /// books) is folded.
     var projectsSectionCollapsed: Bool {
         didSet { settings.set(projectsSectionCollapsed, forKey: Keys.projectsSectionCollapsed) }
     }
@@ -678,6 +692,10 @@ final class AppModel {
     /// FinanceStudio: the open account's bookings, categories and the plan of income, fixed costs, projects and goals.
     /// Another account opened replaces it (see `selectFinanceAccount`).
     var finance: FinanceLibrary
+    /// Kalender: calendars with their events, one file each (see AppModel+Calendar.swift).
+    @ObservationIgnored let calendars = RecordLibrary<CalendarBook>(store: RecordStore(directory: AppLibrary.current.folder("Kalender"), root: "kalender"))
+    /// Adressbuch: address books with their contacts, one file each (see AppModel+Contacts.swift).
+    @ObservationIgnored let addressBooks = RecordLibrary<AddressBook>(store: RecordStore(directory: AppLibrary.current.folder("Adressbuecher"), root: "adressbuch"))
     /// Learning Studio's automatic course creation from a PDF, lesson by lesson (see AppModel+CourseBuild.swift).
     @ObservationIgnored let courseBuild = CourseBuildCenter()
     /// Lesson tests: questions being written, answers being graded (see AppModel+LessonTest.swift).
@@ -783,6 +801,8 @@ final class AppModel {
         writerReadsAnswers = defaults.bool(forKey: Keys.writerReadsAnswers)
         presenterNotesVisible = defaults.object(forKey: Keys.presenterNotesVisible) as? Bool ?? true
         projectsSectionCollapsed = defaults.bool(forKey: Keys.projectsSectionCollapsed)
+        openCalendarID = defaults.string(forKey: CalendarSettings.openKey).flatMap(UUID.init(uuidString:))
+        openAddressBookID = defaults.string(forKey: ContactsSettings.openKey).flatMap(UUID.init(uuidString:))
         chats = store.loadAll()
         documents = documentStore.loadAll()
         // The sidebar lists the projects from the start.
@@ -819,6 +839,9 @@ final class AppModel {
         research.loadIfNeeded()
         learning.loadSpacesIfNeeded()
         stories.loadIfNeeded()
+        // Calendars and address books are collections of the sidebar; the calendar also shows the birthdays.
+        calendars.loadIfNeeded()
+        addressBooks.loadIfNeeded()
         bindFinanceAccount()
         git.app = self
         git.start()
@@ -845,6 +868,8 @@ final class AppModel {
         research.saveAll()
         learning.saveAll()
         finance.saveAll()
+        calendars.saveAll()
+        addressBooks.saveAll()
         podcastPlayer.stop()
         stopAllPodcasts()
         flushEdits()

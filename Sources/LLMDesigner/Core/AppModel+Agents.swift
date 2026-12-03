@@ -876,6 +876,8 @@ extension AppModel {
         case "research": openResearchStudio(new: false)
         case "learning": openLearningStudio()
         case "finance": openFinanceStudio()
+        case "calendar": openCalendarStudio(calendar: id)
+        case "contacts": openContactsStudio(book: id)
         case "citation": openCitationStudio(showing: id)
         default: break
         }

@@ -235,6 +235,8 @@ private struct ChatList: View {
                 case .learning(let studio): app.deleteLearningStudio(studio.id, undo: undoManager)
                 case .world(let world): app.deleteStoryWorld(world.id)
                 case .account(let account): try? app.deleteFinanceAccount(account.id, undo: undoManager)
+                case .calendar(let book): app.deleteCalendar(book.id, undo: undoManager)
+                case .addressBook(let book): app.deleteAddressBook(book.id, undo: undoManager)
                 }
             }
             Button("Abbrechen", role: .cancel) {}
@@ -247,6 +249,12 @@ private struct ChatList: View {
                 Text("„\(world.displayTitle)“ kommt mit allen Büchern, Elementen und Bildern in den Papierkorb.")
             case .account(let account):
                 Text("„\(account.name)“ kommt mit allen Buchungen, Kategorien und der Planung in den Papierkorb; ⌘Z holt es zurück.")
+            case .calendar(let book):
+                let count = book.events.count
+                Text("„\(book.displayName)“ kommt\(count == 0 ? "" : count == 1 ? " mit seinem Termin" : " mit allen \(count) Terminen") in den Papierkorb; ⌘Z holt ihn zurück.")
+            case .addressBook(let book):
+                let count = book.contacts.count
+                Text("„\(book.displayName)“ kommt\(count == 0 ? "" : count == 1 ? " mit seinem Kontakt" : " mit allen \(count) Kontakten") in den Papierkorb; ⌘Z holt es zurück." + (count > 0 ? " Geburtstage daraus verschwinden aus dem Kalender." : ""))
             }
         }
         .alert("Note löschen?", isPresented: isPresent($pendingNoteDelete), presenting: pendingNoteDelete) { note in
@@ -1460,7 +1468,9 @@ private struct CollectionsSidebarSection: View {
         let studios = app.learning.isInUse ? app.learning.spaces.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) } : []
         let worlds = app.stories.worlds.filter { query.isEmpty || $0.displayTitle.localizedStandardContains(query) }
         let accounts = app.financeAccounts.accounts.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.bank.localizedStandardContains(query) }
-        let count = projects.count + studios.count + worlds.count + accounts.count
+        let calendars = app.calendarList.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
+        let addressBooks = app.addressBookList.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
+        let count = projects.count + studios.count + worlds.count + accounts.count + calendars.count + addressBooks.count
         let collapsed = app.projectsSectionCollapsed && query.isEmpty
         if count > 0 || query.isEmpty {
             HStack(spacing: 6) {
@@ -1484,7 +1494,7 @@ private struct CollectionsSidebarSection: View {
                 .buttonStyle(.plain)
                 .help(collapsed ? "Collections zeigen" : "Collections einklappen")
                 Spacer(minLength: 0)
-                IconMenu(systemName: "plus", help: "Neues Projekt, Learning Studio, Romanwelt oder Konto", size: 11, frameSize: 20) {
+                IconMenu(systemName: "plus", help: "Neues Projekt, Learning Studio, Romanwelt, Konto, Kalender oder Adressbuch", size: 11, frameSize: 20) {
                     Button("Neues Projekt", systemImage: Project.sidebarSymbol) {
                         app.searchText = ""
                         app.newProject()
@@ -1504,6 +1514,16 @@ private struct CollectionsSidebarSection: View {
                         if let account = try? app.newFinanceAccount() { app.renamingID = account.id }
                     }
                     .disabled(app.financeLocked)
+                    Button("Neuer Kalender", systemImage: StudioApplication.calendar.symbol) {
+                        app.searchText = ""
+                        let book = app.newCalendar()
+                        app.renamingID = book.id
+                    }
+                    Button("Neues Adressbuch", systemImage: StudioApplication.contacts.symbol) {
+                        app.searchText = ""
+                        let book = app.newAddressBook()
+                        app.renamingID = book.id
+                    }
                 }
             }
             .padding(.leading, 10)
@@ -1522,6 +1542,12 @@ private struct CollectionsSidebarSection: View {
                 }
                 ForEach(accounts) { account in
                     FinanceAccountSidebarRow(account: account) { onDelete(.account(account)) }
+                }
+                ForEach(calendars) { book in
+                    CalendarSidebarRow(book: book) { onDelete(.calendar(book)) }
+                }
+                ForEach(addressBooks) { book in
+                    AddressBookSidebarRow(book: book) { onDelete(.addressBook(book)) }
                 }
                 if count == 0 && query.isEmpty {
                     Button {
@@ -1552,12 +1578,16 @@ enum CollectionDeletion: Identifiable {
     case learning(LearningSpace)
     case world(StoryWorld)
     case account(FinanceAccountEntry)
+    case calendar(CalendarBook)
+    case addressBook(AddressBook)
 
     var id: UUID {
         switch self {
         case .learning(let studio): studio.id
         case .world(let world): world.id
         case .account(let account): account.id
+        case .calendar(let book): book.id
+        case .addressBook(let book): book.id
         }
     }
 
@@ -1566,7 +1596,125 @@ enum CollectionDeletion: Identifiable {
         case .learning: "Learning Studio löschen?"
         case .world: "Romanwelt löschen?"
         case .account: "Konto löschen?"
+        case .calendar: "Kalender löschen?"
+        case .addressBook: "Adressbuch löschen?"
         }
+    }
+}
+
+/// One calendar: it opens in the calendar studio. The number is what is on today.
+private struct CalendarSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.undoManager) private var undoManager
+    let book: CalendarBook
+    let onDelete: () -> Void
+
+    var body: some View {
+        let today = app.calendarOccurrences(from: .today, to: .today, calendars: [book.id]).count
+        SidebarRow(
+            id: book.id,
+            title: book.displayName,
+            isSelected: app.calendarStudioOpen && app.openCalendarID == book.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { app.selectCalendar(fromSidebar: book.id) },
+            onRename: { app.renameCalendar(book.id, to: $0, undo: undoManager) },
+            leading: {
+                Image(systemName: book.symbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(book.color.color)
+                    .frame(width: 18)
+                    .help("Kalender")
+            },
+            trailing: {
+                if today > 0 {
+                    Text("\(today)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .help(today == 1 ? "1 Termin heute" : "\(today) Termine heute")
+                }
+            },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.openCalendarStudio(calendar: book.id) }
+                Button("Woche öffnen", systemImage: CalendarViewMode.week.symbol) { app.openCalendarStudio(CalendarStudioCommand(mode: .week, day: .today), calendar: book.id) }
+                Button("Termine als Liste", systemImage: CalendarViewMode.list.symbol) { app.openCalendarStudio(CalendarStudioCommand(mode: .list, day: .today), calendar: book.id) }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = book.id }
+                Menu("Symbol", systemImage: book.symbol) {
+                    ForEach(CalendarBook.symbols, id: \.self) { symbol in
+                        Button { app.calendars.change(book.id, "Symbol ändern", undo: undoManager) { $0.symbol = symbol } } label: { Label(symbol, systemImage: symbol) }
+                    }
+                }
+                Menu("Farbe", systemImage: "paintpalette") {
+                    ForEach(FolderColor.allCases, id: \.self) { color in
+                        Button { app.calendars.change(book.id, "Farbe ändern", undo: undoManager) { $0.color = color } } label: {
+                            Label { Text(color.name) } icon: { Image(nsImage: color.swatch) }
+                        }
+                    }
+                }
+                Divider()
+                Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+        )
+        .help("Kalender „\(book.displayName)“: \(book.events.count) \(book.events.count == 1 ? "Termin" : "Termine")")
+    }
+}
+
+/// One address book: it opens in the address book studio. The number is how many contacts it holds.
+private struct AddressBookSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.undoManager) private var undoManager
+    let book: AddressBook
+    let onDelete: () -> Void
+
+    var body: some View {
+        SidebarRow(
+            id: book.id,
+            title: book.displayName,
+            isSelected: app.contactsStudioOpen && app.openAddressBookID == book.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { app.selectAddressBook(fromSidebar: book.id) },
+            onRename: { app.renameAddressBook(book.id, to: $0, undo: undoManager) },
+            leading: {
+                Image(systemName: book.symbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(book.color.color)
+                    .frame(width: 18)
+                    .help("Adressbuch")
+            },
+            trailing: {
+                if !book.contacts.isEmpty {
+                    Text("\(book.contacts.count)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .help(book.contacts.count == 1 ? "1 Kontakt" : "\(book.contacts.count) Kontakte")
+                }
+            },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.openContactsStudio(book: book.id) }
+                Button("Neuer Kontakt", systemImage: "person.badge.plus") {
+                    app.openContactsStudio(ContactsStudioCommand(newContact: true), book: book.id)
+                }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = book.id }
+                Menu("Symbol", systemImage: book.symbol) {
+                    ForEach(AddressBook.symbols, id: \.self) { symbol in
+                        Button { app.addressBooks.change(book.id, "Symbol ändern", undo: undoManager) { $0.symbol = symbol } } label: { Label(symbol, systemImage: symbol) }
+                    }
+                }
+                Menu("Farbe", systemImage: "paintpalette") {
+                    ForEach(FolderColor.allCases, id: \.self) { color in
+                        Button { app.addressBooks.change(book.id, "Farbe ändern", undo: undoManager) { $0.color = color } } label: {
+                            Label { Text(color.name) } icon: { Image(nsImage: color.swatch) }
+                        }
+                    }
+                }
+                Divider()
+                Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+        )
+        .help("Adressbuch „\(book.displayName)“: \(book.contacts.count) \(book.contacts.count == 1 ? "Kontakt" : "Kontakte")")
     }
 }
 

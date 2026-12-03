@@ -260,3 +260,68 @@ struct StudioField: View {
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.border))
     }
 }
+
+/// The frame of an editor sheet: a title, the form, and the buttons at the bottom; on the left whatever removes the
+/// thing (a button, or a menu when there is more than one way).
+struct StudioSheetFrame<Content: View, Leading: View>: View {
+    let title: String
+    var subtitle: String?
+    var width: CGFloat = 460
+    var canSave = true
+    var saveTitle = "Sichern"
+    let save: () -> Void
+    @ViewBuilder var content: Content
+    @ViewBuilder var leading: Leading
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            content
+            HStack {
+                leading
+                Spacer()
+                Button("Abbrechen") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(saveTitle) {
+                    save()
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave)
+            }
+        }
+        .padding(20)
+        .frame(width: width)
+    }
+}
+
+extension StudioSheetFrame where Leading == EmptyView {
+    init(title: String, subtitle: String? = nil, width: CGFloat = 460, canSave: Bool = true, saveTitle: String = "Sichern",
+         save: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, subtitle: subtitle, width: width, canSave: canSave, saveTitle: saveTitle, save: save, content: content, leading: { EmptyView() })
+    }
+}
+
+/// A label on the left, the control on the right, as in the editor sheets.
+struct StudioFormRow<Content: View>: View {
+    let label: String
+    var labelWidth: CGFloat = 104
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: labelWidth, alignment: .trailing)
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}

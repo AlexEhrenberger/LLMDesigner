@@ -3,7 +3,7 @@ import Foundation
 /// What a file in the library belongs to, so lists show "Hausarbeit Statistik" instead of `Documents/3BC4….md`.
 enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
     case document, presentation, source, world, note, project, podcast, dataBlock, template, research, course
-    case learning, finance, agentTask, skills, designs, library, other
+    case learning, finance, calendar, addressBook, agentTask, skills, designs, library, other
 
     var label: String {
         switch self {
@@ -20,6 +20,8 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .course: "Kurs"
         case .learning: "Lernen"
         case .finance: "Finanzen"
+        case .calendar: "Kalender"
+        case .addressBook: "Adressbuch"
         case .agentTask: "Agenten-Aufgabe"
         case .skills: "Skills"
         case .designs: "Folien-Designs"
@@ -42,6 +44,8 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .research: "Rechercherista"
         case .course, .learning: "Learning Studio"
         case .finance: "FinanceStudio"
+        case .calendar: "Kalender"
+        case .addressBook: "Adressbuch"
         case .agentTask: "AgentSteps"
         case .skills: "Skills"
         case .library, .other: "Bibliothek"
@@ -61,6 +65,8 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .research: StudioApplication.research.symbol
         case .course, .learning: StudioApplication.learning.symbol
         case .finance: StudioApplication.finance.symbol
+        case .calendar: StudioApplication.calendar.symbol
+        case .addressBook: StudioApplication.contacts.symbol
         case .agentTask: StudioApplication.agents.symbol
         case .skills: "sparkles"
         case .library: "books.vertical"
@@ -150,6 +156,10 @@ struct LibraryItemResolver {
             // The layout before there were several accounts.
             if second == "Buchungen", parts.count > 2 { return (.finance, path, path) }
             return (.finance, "Finanzen", "Finanzen/finanzen.json")
+        case "Kalender":
+            if let id = uuid(second) { return (.calendar, id, path) }
+        case "Adressbuecher":
+            if let id = uuid(second) { return (.addressBook, id, path) }
         case "AgentSteps":
             if second == "Aufgaben", let id = uuid(parts.count > 2 ? parts[2] : nil) { return (.agentTask, id, path) }
         case "Skills.json":

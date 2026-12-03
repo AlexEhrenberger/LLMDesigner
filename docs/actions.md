@@ -18,7 +18,7 @@ flowchart LR
     REG --> POL["ActionPolicy<br/>Rule of Two"]
     REG --> APP["ActionApproval<br/>Dialog oder Eingang des Laufs"]
     AG["AgentSteps-Lauf"] --> REG
-    REG --> ACT["Actions<br/>Writer, Presenter, Citation, Stories, Notes, Projekte, Podcast,<br/>Data, Rechercherista, Learning, Finance, Chat"]
+    REG --> ACT["Actions<br/>Writer, Presenter, Citation, Stories, Notes, Projekte, Podcast,<br/>Data, Rechercherista, Learning, Finance,<br/>Kalender, Adressbuch, Chat"]
     ACT --> AM["AppModel und Bibliothek"]
 ```
 
@@ -161,6 +161,21 @@ llmd finance project add --name "Mac mini M5 Pro" --amount 3500 --priority hoch
 llmd finance statement export --from 2026-10-01 --to 2026-10-31
 ```
 
+## Kalender und Adressbuch
+
+Beide Module haben mehrere Bücher (Kalender, Adressbücher); ohne `--calendar` oder `--book` nimmt eine Action das zuletzt geöffnete. Termine und Kontakte zu lesen ist **privat** und über MCP gesperrt; wer importierte Termine (`.ics`) oder Kontakte (`.vcf`) liest, liest zugleich Fremdes, weil andere sie geschrieben haben. Eine Datei einzulesen fragt über Chat, MCP und bei Agenten immer. Serien lassen sich als Ganzes oder an einem Tag ändern (`--occurrence`). Geburtstage stehen an den Kontakten; `calendar.events.list --birthdays true` zeigt sie im Kalender. Kataloge: [Kalender-Actions](plan/Kalender-Actions.md), [Adressbuch-Actions](plan/Adressbuch-Actions.md).
+
+```bash
+llmd calendar event add --title Zahnarzt --date 2026-12-04 --time 09:30 --duration 45 --location Praxis
+llmd calendar events list --period woche --birthdays true
+llmd calendar free --days 5 --minutes 60
+llmd calendar import ics --file ~/Downloads/Feiertage.ics --calendar Privat
+llmd contacts contact add --name "Mara Beispiel" --phones "mobil: 0170 1234567" --birthday 17.05.1990
+llmd contacts contact list --query Neustadt
+llmd contacts birthdays --days 14
+llmd contacts import vcf --file ~/Downloads/Kontakte.vcf
+```
+
 ## Git
 
 Ist Git für die Bibliothek eingeschaltet (Power-Zugriff → Git oder `llmd git enable`), nennen alle Git-Actions Dinge mit Titel statt Pfad. `git.commit` nimmt alles oder nur die genannten Dinge, `git.restore` committet vorher den jetzigen Stand. `git.push` wirkt nach außen und fragt deshalb immer nach; den Remote setzt nur die Oberfläche, nie ein Agent. Git läuft ohne Hooks und prüft die Konfiguration der Bibliothek, bevor es etwas tut. Konzept: [Git-Modul](plan/Git-Modul.md).
@@ -214,7 +229,7 @@ claude mcp add llmd -- "/Pfad/LLM Designer.app/Contents/Helpers/llmd" mcp --prof
 | Profil | Inhalt |
 |---|---|
 | `core` | der kleine Satz zum Lesen, Schreiben, Präsentieren, Zitieren und Fragen |
-| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `chat`, `agents` | ein Studio (bei `finance` nur, was keine Kontodaten liest) |
+| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `calendar`, `contacts`, `chat`, `agents` | ein Studio (bei `finance`, `calendar` und `contacts` nur, was keine privaten Daten liest) |
 | `full` | alles außer privaten Daten |
 
 Jedes Profil hat zusätzlich `llmd_search_actions` und `llmd_run_action`, damit kleine Modelle nicht alle Tools laden müssen. Dazu kommen Resources (`llmd://writer/doc/{id}`, `llmd://presenter/deck/{id}`, `llmd://citation/source/{key}`, `llmd://stories/world/{id}`, `llmd://notes/note/{id}`, `llmd://projects/project/{id}`, `llmd://podcast/podcast/{id}`), Prompts aus Skills und `subscriptions/listen`.
@@ -223,7 +238,7 @@ Der Kanal gilt immer als fremd. `memory.*` und `persona.files.*` sind gesperrt, 
 
 ## Werkzeuge im Chat
 
-Der Blitz im Eingabefeld schaltet Gruppen zu (Writer, Presenter, Citation, Stories, Notes, PodcastStudio, andere Chats, Gedächtnis) und stellt ein, wie viel ohne Rückfrage geht. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
+Der Blitz im Eingabefeld schaltet Gruppen zu (Writer, Presenter, Citation, Stories, Notes, PodcastStudio, Kalender, Adressbuch, andere Chats, Gedächtnis) und stellt ein, wie viel ohne Rückfrage geht. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
 
 Fremde Ergebnisse kommen in einem Rahmen mit zufälliger Kennung zum Modell. Das hilft dem Modell, schützt aber nicht: Geschützt wird durch die Registry. Ein Chat kann sich keine Nachrichten schicken und seine eigenen Freigaben nicht ändern.
 
