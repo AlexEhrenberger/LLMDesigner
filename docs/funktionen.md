@@ -12,7 +12,7 @@ Das Fenster hat drei Bereiche: links die **Seitenleiste** (oben die **Collection
 ```mermaid
 flowchart LR
     subgraph Links["Seitenleiste"]
-        CO["Collections: Projekte · Learning Studios · Romanwelten · Konten"]
+        CO["Collections: Projekte · Learning Studios · Romanwelten · Konten · Kalender · Adressbücher"]
         C["Chats · Dokumente · Präsentationen · Podcasts · Notes · Recherchen"]
         S["Skills"]
         P["Personas"]
@@ -26,6 +26,8 @@ flowchart LR
         NO["Notes"]
         PJ["Projekte"]
         PO["PodcastStudio"]
+        KA["Kalender"]
+        AD["Adressbuch"]
     end
     subgraph Rechts["Panel"]
         O["Inhalt · Lesezeichen · Quellen"]
@@ -33,7 +35,7 @@ flowchart LR
         PW["Power-Zugriff"]
     end
     C --> CH & W & PR & PO & NO
-    CO --> PJ & ST
+    CO --> PJ & ST & KA & AD
     Mitte <-->|"Text ziehen"| PW
 ```
 
@@ -41,7 +43,7 @@ flowchart LR
 
 Das Stift-Symbol oben in der Seitenleiste (und in den Titelleisten, wenn die Seitenleiste zu ist) öffnet ein Menü: **Neuer Chat** und alle Applikationen – Writer Studio (neues Dokument), Citation Studio, Presenter Studio (neue Präsentation), Stories Studio, Note (neue ToDo-Liste), PodcastStudio (neuer Podcast), Rechercherista (neue Recherche) und Projekt (neue Projektseite). Darunter „Präsentation aus Dokument …“.
 
-**Collections** heißt die Kategorie über den Ordnern (früher „Projekte“). Dort steht, was viele andere Dinge zusammenhält: jedes **Projekt**, jedes **Learning Studio** (etwa „Studium“ und „Sprachen“), jede **Romanwelt** von Stories Studio und jedes **Konto** von FinanceStudio, jeweils mit eigenem Symbol. Ein Klick öffnet es im passenden Studio; das Plus legt ein neues Projekt, Learning Studio, eine Romanwelt oder ein Konto an; Rechtsklick benennt um oder löscht (ein Learning Studio und ein Konto bleiben immer übrig). Solange CometAPI die Quelle ist, sind die Konten gesperrt.
+**Collections** heißt die Kategorie über den Ordnern (früher „Projekte“). Dort steht, was viele andere Dinge zusammenhält: jedes **Projekt**, jedes **Learning Studio** (etwa „Studium“ und „Sprachen“), jede **Romanwelt** von Stories Studio, jedes **Konto** von FinanceStudio, jeder **Kalender** und jedes **Adressbuch**, jeweils mit eigenem Symbol. Ein Klick öffnet es im passenden Studio; das Plus legt ein neues Projekt, Learning Studio, eine Romanwelt, ein Konto, einen Kalender oder ein Adressbuch an; Rechtsklick benennt um, ändert Symbol und Farbe oder löscht (ein Learning Studio und ein Konto bleiben immer übrig). Solange CometAPI die Quelle ist, sind die Konten gesperrt.
 
 **Notes und Recherchen** stehen wie Chats, Dokumente, Präsentationen und Podcasts in der Seitenleiste: nach Datum, in Ordnern (hineinziehen oder „In Ordner verschieben“), in der Suche und in den automatischen Stapeln. Ein Klick öffnet sie im Notes-Studio bzw. in Rechercherista; die Studios selbst haben keine eigene Liste mehr, ohne Auswahl zeigen sie eine Übersicht aller Notes bzw. Recherchen. Der Power-Zugriff zeigt sie wie bisher.
 
@@ -322,6 +324,29 @@ Neu → **FinanceStudio** zeigt das Konto: oben den **Kontostand** in großen Zi
 - **Power-Zugriff „Finanzen“**: Kontostand, Einnahmen und Ausgaben des Monats, eine Buchung von Hand, die letzten Buchungen (suchbar; jede zieht als Textzeile in ein Dokument oder den Chat), Sparziele, Projekte und was im Monat frei ist.
 - **Chat**: Mit den Werkzeugen „FinanceStudio“ beantwortet das Modell Fragen zu Kontostand, Ausgaben und Planung und legt Buchungen, Sparziele und Projekte an. Kontodaten sind privat: Über MCP sind sie gesperrt, und wer außerhalb der App Buchungen liest, wird gefragt. Katalog: [Finance-Actions](plan/Finance-Actions.md).
 
+## Kalender
+
+Eine Bibliothek kann **mehrere Kalender** haben – etwa „Privat“, „Arbeit“ und „Uni“. Jeder steht mit Symbol und Farbe in den Collections der Seitenleiste (die Zahl daneben: Termine heute); ein Klick öffnet ihn, das Plus der Collections oder Neu → **Kalender** legt einen an. Neue Termine kommen in den geöffneten; die Termine der anderen und die **Geburtstage** aus den Adressbüchern lassen sich dazuschalten (Filter in der Titelleiste), jeweils in der Farbe ihres Kalenders.
+
+- **Monat**: das Raster der Wochen mit den Terminen jedes Tages; „+ n weitere“, wenn sie nicht passen. Rechts der gewählte Tag mit allen Terminen, Ort und Kalender. Doppelklick auf einen Tag legt dort einen Termin an.
+- **Woche**: sieben Spalten mit Stunden, ganztägige oben; Termine, die sich überschneiden, stehen nebeneinander. Eine rote Linie zeigt die Uhrzeit. Doppelklick auf eine Stunde legt dort einen Termin zur halben Stunde an.
+- **Liste**: Tag für Tag, was im Monat ansteht. Die **Suche** (Titel, Ort, Notiz) springt in die Liste und sucht ein Jahr zurück und zwei voraus.
+- **Termin**: Titel, Kalender, ganztägig oder mit Uhrzeit, Beginn und Ende (verschiebt man den Beginn, wandert das Ende mit), Ort, Notiz und **Wiederholung**: täglich, wöchentlich (an gewählten Wochentagen), monatlich oder jährlich, alle n Tage/Wochen/Monate/Jahre, endet nie, an einem Tag oder nach n Terminen. Bei einer Serie fragt der Editor, ob die **ganze Serie** oder **nur dieser Tag** gemeint ist; „Löschen“ bietet beides an. Ein Geburtstag öffnet den Kontakt im Adressbuch.
+- **Importieren und exportieren**: Kalenderdateien (`.ics`) aus Apple Kalender, Google oder Outlook (Pfeil nach unten, mehrere auf einmal); was schon da ist, wird aktualisiert statt verdoppelt. Der Pfeil nach oben sichert den Kalender als `.ics`.
+- **Power-Zugriff „Kalender“**: die nächsten zwei Wochen aus allen Kalendern mit Geburtstagen (suchbar; jeder Termin zieht als Textzeile in ein Dokument oder den Chat) und ein neuer Termin mit Titel und Zeit.
+- **Chat und Agenten**: Mit den Werkzeugen „Kalender“ beantwortet das Modell „Was steht morgen an?“ oder „Wann habe ich Donnerstag Zeit?“ und trägt Termine ein. Termine sind private Daten: Über MCP sind sie gesperrt. Katalog: [Kalender-Actions](plan/Kalender-Actions.md).
+
+## Adressbuch
+
+Wie Kalender gibt es **mehrere Adressbücher** („Privat“, „Arbeit“, „Verein“), jedes als Collection mit der Zahl seiner Kontakte.
+
+- **Liste** links: Favoriten oben, dann nach dem Anfangsbuchstaben des Nachnamens (Firmen nach ihrem Namen); die Suche findet Namen, Firmen, E-Mail-Adressen, Orte, Etiketten und Nummern (auch ohne Leerzeichen: „01701234567“). Darunter filtern „Favoriten“ und ein **Etikett**.
+- **Kontakt** rechts: Name, Position und Firma, beliebig viele **Telefonnummern** und **E-Mail-Adressen** mit Bezeichnung (mobil, privat, geschäftlich, Fax …), **Anschriften**, **Geburtstag** (mit oder ohne Jahr, mit dem Alter, das jemand wird), Webseite, Etiketten und Notiz. Jeder Wert lässt sich kopieren, E-Mail-Adressen und Webseiten öffnen per Klick. „Bearbeiten“ zeigt alles als Formular; „…“ exportiert den Kontakt, verschiebt ihn in ein anderes Adressbuch oder löscht ihn (⌘Z holt ihn zurück).
+- Ist kein Kontakt gewählt, zeigt das Adressbuch die **Geburtstage der nächsten 60 Tage**. Der Kalender zeigt sie ebenfalls.
+- **vCard** (`.vcf`, Version 2.1 bis 4.0, aus Apple Kontakte, Google, Outlook oder dem Telefon) importieren und exportieren; ein Kontakt, den es schon gibt, wird ergänzt statt verdoppelt.
+- **Power-Zugriff „Kontakte“**: alle Adressbücher durchsuchbar, bald anstehende Geburtstage; ein Kontakt mit allen Nummern und Anschriften, jede Zeile zieht als Text ins Dokument (etwa als Briefkopf) oder in den Chat.
+- **Chat und Agenten**: Mit den Werkzeugen „Adressbuch“ findet das Modell Nummern und Anschriften, legt Kontakte an und nennt die nächsten Geburtstage. Kontakte sind private Daten: Über MCP sind sie gesperrt. Katalog: [Adressbuch-Actions](plan/Adressbuch-Actions.md).
+
 ## AgentSteps
 
 Agenten, die allein arbeiten: Neu → **AgentSteps** öffnet das Dashboard. Links stehen, was gerade läuft, was auf dich wartet, die Aufgaben mit ihrem nächsten Termin und die letzten Läufe; rechts der Baukasten einer Aufgabe, die Zeitleiste eines Laufs oder der Chat für eine neue Aufgabe; unten läuft das **Agentenprotokoll** wie in einem Terminal mit.
@@ -340,7 +365,7 @@ Die App lässt sich aus dem Terminal (`llmd`) und über MCP steuern, und der Cha
 
 ## Power-Zugriff
 
-Der Blitz in der Titelleiste (⌥⌘J) verwandelt das rechte Panel in **kompakte Miniaturversionen aller Anwendungen** – neben dem, was in der Mitte offen ist. Das Panel ist dann breiter (400 pt). Den Blitz gibt es im Chat, in Writer und Presenter, in Stories, Notes, Projektseiten, PodcastStudio, Data Studio, Rechercherista, Learning Studio und FinanceStudio sowie bei Skills und Personas. Die Module stehen oben in zwei Reihen. Darüber schaltet „Tools | AgentSteps“ auf die Agenten um (siehe [AgentSteps](#agentsteps)).
+Der Blitz in der Titelleiste (⌥⌘J) verwandelt das rechte Panel in **kompakte Miniaturversionen aller Anwendungen** – neben dem, was in der Mitte offen ist. Das Panel ist dann breiter (400 pt). Den Blitz gibt es im Chat, in Writer und Presenter, in Stories, Notes, Projektseiten, PodcastStudio, Data Studio, Rechercherista, Learning Studio, FinanceStudio, Kalender und Adressbuch sowie bei Skills und Personas. Die Module stehen oben in zwei Reihen. Darüber schaltet „Tools | AgentSteps“ auf die Agenten um (siehe [AgentSteps](#agentsteps)).
 
 | Modul | Was es zeigt | Hinein ziehen | Heraus ziehen |
 |---|---|---|---|
@@ -353,6 +378,8 @@ Der Blitz in der Titelleiste (⌥⌘J) verwandelt das rechte Panel in **kompakte
 | Projekte | alle Projekte mit Fortschritt; ein Projekt mit seinen Spalten, ToDo-Listen (zum Abhaken) und Verknüpfungen | Text wird ein neues Projekt (erste Zeile = Titel, weitere Zeilen Aufgaben); auf ein offenes Projekt: jede Zeile eine Aufgabe | eine Aufgabe mit Akzeptanzkriterien und Hindernissen als Text, ein ToDo als `- [ ]` |
 | Podcasts | alle Podcasts mit Stand; ein Podcast mit Abspielen, Fortschritt und Skript; „Zum Dokument“ legt einen Podcast zum offenen Dokument an | Text wird die Frage eines neuen Podcasts (langer Text: seine Überschrift) | eine Zeile „Name: Text“ oder das ganze Skript |
 | Finanzen | Kontostand, Monat, letzte Buchungen (suchbar), Sparziele, Projekte, was frei bleibt; Buchung von Hand | – | eine Buchung, den Kontostand oder ein Sparziel als Textzeile |
+| Kalender | die nächsten zwei Wochen aus allen Kalendern mit Geburtstagen (Suche: ein Jahr zurück, zwei voraus); neuer Termin mit Titel und Zeit | – | ein Termin als Zeile „Fr, 04.12.2026, 09:30–10:15: Zahnarzt (Praxis)“ |
+| Kontakte | alle Adressbücher, Geburtstage der nächsten zwei Wochen; ein Kontakt mit Nummern, E-Mail, Anschriften | – | eine Nummer, Adresse oder E-Mail; der ganze Kontakt als Briefkopf |
 | Skills | alle Skills nach Ordnern (eingeschaltete hervorgehoben); ein Skill mit Kurzbeschreibung und Anweisungen, „Im Chat einschalten“, „Neuer Chat“ | – (ein Skill ist ein Systemprompt; gezogener Text kann aus fremden Quellen stammen) | Anweisungen als Text |
 | Personas | alle Personas mit Bild; eine Persona mit Biografie und Verhalten, „Mit … chatten“ | – | Biografie oder Verhalten als Text |
 

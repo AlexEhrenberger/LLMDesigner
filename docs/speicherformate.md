@@ -40,6 +40,8 @@ flowchart LR
     L --> RE["Recherchen/‹id›/<br/>recherche.json"]
     L --> LE["Lernen/<br/>lernen.json, ‹id›/kurs.json, ‹id›/Material/"]
     L --> FI["Finanzen/Konten/‹id›/<br/>finanzen.json, Buchungen/‹yyyy-MM›.json"]
+    L --> KA["Kalender/<br/>‹id›.json: ein Kalender"]
+    L --> AB["Adressbuecher/<br/>‹id›.json: ein Adressbuch"]
     L --> PD["Präsentationen/Designs/<br/>eigene CSS-Designs"]
     L --> AG["AgentSteps/<br/>Aufgaben/‹id›.json, Protokolle/‹id›.json"]
 ```
@@ -549,6 +551,67 @@ Die **Buchungen** liegen je Monat in `Finanzen/Konten/<id>/Buchungen/<yyyy-MM>.j
 `kategorie` steht nur an einer Buchung, der die Person selbst eine gegeben hat; sonst kommt sie aus der Gruppe oder den Stichworten und wird nie gespeichert, damit eine neue Regel sofort für alle gilt. `quelle` ist `manuell` oder `csv`. Zwei Buchungen mit gleichem Tag, Betrag, Empfänger und Anfang des Zwecks gelten beim Import als dieselbe, so oft sie schon da sind: Ein überlappender Export fügt nur Neues hinzu, zwei gleiche Kaffees an einem Tag bleiben zwei.
 
 Der **CSV-Import** erkennt Kodierung (UTF-8 oder Windows-1252), Trennzeichen, Zeilen vor der Kopfzeile und die Spalten an ihren Namen: Buchungstag/Datum (sonst Wertstellung), Betrag/Umsatz oder Soll und Haben (auch mit S/H-Spalte), Empfänger, Zahlungspflichtige*r (bei Eingängen), Verwendungszweck, Buchungstext, IBAN, Saldo, Währung. Dezimalkomma oder -punkt entscheidet die Mehrheit der Beträge.
+
+## Kalender
+
+`Kalender/<id>.json` enthält einen Kalender mit allen Terminen als `{"format": 1, "kalender": {…}}`. Mehrere Kalender („Privat“, „Arbeit“, „Uni“) sind mehrere Dateien; jeder erscheint als Collection in der Seitenleiste. Welcher offen ist, steht unter `calendarOpen` in den Einstellungen der Bibliothek, wie er gezeigt wird unter `calendarMode` (`monat`, `woche`, `liste`), `calendarShowsAll` und `calendarBirthdays`.
+
+```json
+{
+  "format": 1,
+  "kalender": {
+    "id": "…", "name": "Privat", "symbol": "house", "farbe": "blue",
+    "termine": [
+      {"id": "…", "titel": "Zahnarzt", "start": "2026-12-04T09:30", "ende": "2026-12-04T10:15", "ort": "Praxis Beispiel",
+       "notiz": "Karte mitnehmen", "quelle": "manuell", "erstellt": "…", "geaendert": "…"},
+      {"id": "…", "titel": "Lauftreff", "start": "2026-12-07T18:30", "ende": "2026-12-07T19:30", "quelle": "manuell",
+       "wiederholung": {"art": "woechentlich", "intervall": 2, "wochentage": [1, 4], "bis": "2027-03-31", "ausnahmen": ["2026-12-21"]},
+       "erstellt": "…", "geaendert": "…"},
+      {"id": "…", "titel": "Weihnachten", "start": "2026-12-24", "ende": "2026-12-26", "quelle": "ics", "uid": "…@beispiel.de",
+       "erstellt": "…", "geaendert": "…"}
+    ],
+    "erstellt": "…", "geaendert": "…"
+  }
+}
+```
+
+- Zeiten sind **Ortszeit ohne Zeitzone** (`yyyy-MM-ddTHH:mm`), so wie ein Mensch „um halb zehn“ sagt. Ein Termin ohne Uhrzeit ist **ganztägig**; dann ist `ende` sein **letzter** Tag (24. bis 26. Dezember), nicht der Tag danach wie in iCalendar. Ein Ende um 24:00 steht als `00:00` des nächsten Tages.
+- `wiederholung.art` ist `taeglich`, `woechentlich`, `monatlich` oder `jaehrlich`; `wochentage` zählen von 1 = Montag bis 7 = Sonntag. Es endet mit `bis` (letzter möglicher Tag) oder `anzahl` (so viele Vorkommen, die Ausnahmen mitgezählt) oder nie. Ein monatlicher Termin am 31. fällt in kürzeren Monaten aus, ein jährlicher am 29. Februar in Jahren ohne ihn. `ausnahmen` sind Tage, an denen die Serie nicht stattfindet: gelöschte und einzeln geänderte Vorkommen; ein einzeln geändertes steht als eigener Termin daneben.
+- `quelle` ist `manuell` oder `ics` (aus einer Kalenderdatei); `uid` ist die UID der Datei, an der ein erneuter Import den Termin wiedererkennt. Ein in der Datei verschobenes Vorkommen einer Serie (`RECURRENCE-ID`) bekommt `<UID>/<Tag>`.
+- Die Termine stehen nach Beginn sortiert, damit ein Git-Diff zeigt, was sich verschoben hat. Gelesen wird nachsichtig: Ein Termin ohne lesbaren Beginn fällt weg, die anderen bleiben.
+
+**Geburtstage** stehen nicht im Kalender, sondern an den Kontakten der Adressbücher; der Kalender zeigt sie beim Anzeigen dazu.
+
+Der **iCalendar-Import** (`.ics` aus Apple Kalender, Google, Outlook) liest UTF-8, UTF-16 und Windows-1252, gefaltete Zeilen, `VEVENT` mit `DTSTART`/`DTEND` oder `DURATION`, `TZID` (auch Windows-Namen wie „W. Europe Standard Time“) und UTC-Zeiten (beides wird Ortszeit), `RRULE` mit `FREQ`, `INTERVAL`, `BYDAY`, `UNTIL`, `COUNT` (weitere Regelteile wie „jeder zweite Dienstag“ gehen verloren), `EXDATE` und `RECURRENCE-ID`. Abgesagte Termine (`STATUS:CANCELLED`) und Erinnerungen (`VALARM`) bleiben draußen. Der Export schreibt iCalendar 2.0 mit Ortszeit ohne Zeitzone und `X-WR-CALNAME`.
+
+## Adressbücher
+
+`Adressbuecher/<id>.json` enthält ein Adressbuch mit allen Kontakten als `{"format": 1, "adressbuch": {…}}`; mehrere Adressbücher sind mehrere Dateien und Collections. Das offene steht unter `addressBookOpen` in den Einstellungen der Bibliothek.
+
+```json
+{
+  "format": 1,
+  "adressbuch": {
+    "id": "…", "name": "Privat", "symbol": "person.crop.rectangle.stack", "farbe": "teal",
+    "kontakte": [
+      {"id": "…", "vorname": "Mara", "nachname": "Beispiel", "firma": "Beispiel GmbH", "position": "Leiterin",
+       "emails": [{"bezeichnung": "geschäftlich", "wert": "mara@beispiel.de"}],
+       "telefone": [{"bezeichnung": "mobil", "wert": "0170 1234567"}, {"bezeichnung": "Fax", "wert": "030 1234-99"}],
+       "adressen": [{"bezeichnung": "privat", "strasse": "Musterweg 1", "plz": "12345", "ort": "Neustadt", "land": "Deutschland"}],
+       "geburtstag": "1990-05-17", "webseite": "beispiel.de", "notiz": "…", "etiketten": ["Verein"], "favorit": true,
+       "quelle": "manuell", "erstellt": "…", "geaendert": "…"}
+    ],
+    "erstellt": "…", "geaendert": "…"
+  }
+}
+```
+
+- Leere Felder fehlen. `geburtstag` ist `yyyy-MM-dd` oder ohne Jahr `--MM-dd` (wie vCard); am 29. Februar fällt er in anderen Jahren auf den 28.
+- Die `bezeichnung` einer Nummer ist frei; die App bietet `mobil`, `privat`, `geschäftlich`, `Fax`, `andere` an (E-Mail und Adresse: `privat`, `geschäftlich`, `andere`) und übersetzt sie beim Ex- und Import in vCard-Typen.
+- `quelle` ist `manuell` oder `vcard`; `uid` die UID der vCard.
+- Die Kontakte stehen nach Nachname sortiert (Firmen nach ihrem Namen). Ein kaputter Eintrag kostet nur diesen Kontakt.
+
+Der **vCard-Import** (`.vcf`, Version 2.1, 3.0 und 4.0) liest `N`/`FN`, `ORG`, `TITLE`, `EMAIL`, `TEL` (auch `tel:`-URIs), `ADR`, `BDAY`, `URL`, `NOTE`, `CATEGORIES`, `UID`, Gruppenvorsilben wie `item1.` und Quoted-Printable. Ein Kontakt mit derselben UID, oder demselben Namen und einer gemeinsamen Nummer oder E-Mail-Adresse (oder wo eine Seite keine hat), wird aktualisiert statt verdoppelt; der Favorit bleibt, Etiketten kommen hinzu, Notiz und Geburtstag bleiben, wenn die Karte keine mitbringt. Der Export schreibt vCard 3.0, einen Geburtstag ohne Jahr als `--MMDD`.
 
 ## Tresor
 

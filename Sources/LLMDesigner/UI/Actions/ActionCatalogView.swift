@@ -101,6 +101,8 @@ struct ActionCatalogView: View {
         case "research": "Rechercherista"
         case "learning": "Learning Studio"
         case "finance": "FinanceStudio"
+        case "calendar": "Kalender"
+        case "contacts": "Adressbuch"
         case "chat": "Chats"
         case "minichat": "Mini-Chat"
         case "persona": "Personas"
@@ -129,6 +131,8 @@ struct ActionCatalogView: View {
         case "research": StudioApplication.research.symbol
         case "learning": StudioApplication.learning.symbol
         case "finance": StudioApplication.finance.symbol
+        case "calendar": StudioApplication.calendar.symbol
+        case "contacts": StudioApplication.contacts.symbol
         case "chat", "minichat": "bubble.left.and.bubble.right"
         case "persona": Persona.symbol
         case "skill": Skill.defaultSymbol

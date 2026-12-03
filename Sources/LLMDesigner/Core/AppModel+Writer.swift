@@ -32,6 +32,8 @@ extension AppModel {
         if researchStudioOpen { return .research }
         if learningStudioOpen { return .learning }
         if financeStudioOpen { return .finance }
+        if calendarStudioOpen { return .calendar }
+        if contactsStudioOpen { return .contacts }
         if gitStudioOpen { return .git }
         if agentStepsOpen { return .agents }
         guard let document = selectedDocument else { return nil }
@@ -80,6 +82,8 @@ extension AppModel {
         case .research: openResearchStudio(new: true)
         case .learning: openLearningStudio()
         case .finance: openFinanceStudio()
+        case .calendar: openCalendarStudio()
+        case .contacts: openContactsStudio()
         case .git: openGitStudio()
         case .agents: openAgentSteps()
         }
@@ -136,6 +140,8 @@ extension AppModel {
         if researchStudioOpen { closeResearchStudio() }
         if learningStudioOpen { closeLearningStudio() }
         if financeStudioOpen { closeFinanceStudio() }
+        if calendarStudioOpen { closeCalendarStudio() }
+        if contactsStudioOpen { closeContactsStudio() }
         if gitStudioOpen { gitStudioOpen = false }
         if agentStepsOpen { agentStepsOpen = false }
         guard let id = selectedDocumentID else { return }

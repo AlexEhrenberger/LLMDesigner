@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The applications the power access reaches from the right-hand panel.
 enum PowerModule: String, CaseIterable, Identifiable {
-    case chats, writer, presenter, citation, stories, notes, projects, podcasts, data, research, learning, finance, skills, personas, git
+    case chats, writer, presenter, citation, stories, notes, projects, podcasts, data, research, learning, finance, calendar, contacts, skills, personas, git
 
     var id: String { rawValue }
 
@@ -20,6 +20,8 @@ enum PowerModule: String, CaseIterable, Identifiable {
         case .research: "Recherche"
         case .learning: "Lernen"
         case .finance: "Finanzen"
+        case .calendar: "Kalender"
+        case .contacts: "Kontakte"
         case .skills: "Skills"
         case .personas: "Personas"
         case .git: "Git"
@@ -40,6 +42,8 @@ enum PowerModule: String, CaseIterable, Identifiable {
         case .research: StudioApplication.research.symbol
         case .learning: StudioApplication.learning.symbol
         case .finance: StudioApplication.finance.symbol
+        case .calendar: StudioApplication.calendar.symbol
+        case .contacts: StudioApplication.contacts.symbol
         case .skills: Skill.defaultSymbol
         case .personas: Persona.symbol
         case .git: "arrow.triangle.branch"
@@ -78,6 +82,7 @@ final class PowerAccess {
     var researchID: UUID?
     var courseID: UUID?
     var podcastID: UUID?
+    var contactID: UUID?
     var skillID: Skill.ID?
     var personaID: Persona.ID?
     var storyKind: StoryElementKind = .figure
@@ -104,7 +109,8 @@ final class PowerAccess {
         case .data: dataBlockID != nil
         case .research: researchID != nil
         case .learning: courseID != nil
-        case .finance: false
+        case .finance, .calendar: false
+        case .contacts: contactID != nil
         case .skills: skillID != nil
         case .personas: personaID != nil
         case .git: false
@@ -124,7 +130,8 @@ final class PowerAccess {
         case .data: dataBlockID = nil
         case .research: researchID = nil
         case .learning: courseID = nil
-        case .finance: break
+        case .finance, .calendar: break
+        case .contacts: contactID = nil
         case .skills: skillID = nil
         case .personas: personaID = nil
         case .git: break

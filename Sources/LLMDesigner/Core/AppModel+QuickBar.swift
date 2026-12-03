@@ -214,6 +214,8 @@ enum QuickBarTools {
         ("research.core", ["recherch", "deep research", "forschungsauftrag", "bericht", "report", "rechercherista"]),
         ("learning.core", ["lern", "karteikart", "karteikarte", "kurs", "disziplin", "abfrag", "prüfung", "klausur", "wiederhol", "anki"]),
         ("finance.core", ["kontostand", "girokonto", "finanz", "buchung", "ausgaben", "einnahmen", "fixkosten", "sparziel", "sparen", "budget", "kontoauszug", "überweis", "geld", "financestudio"]),
+        ("calendar.core", ["termin", "kalender", "verabred", "besprechung", "meeting", "wann habe ich zeit", "freie zeit", "zeit für", "feiertag", "urlaub"]),
+        ("contacts.core", ["kontakt", "adressbuch", "telefonnummer", "handynummer", "rufnummer", "e-mail-adresse", "mailadresse", "anschrift von", "adresse von", "geburtstag"]),
         ("projects.core", ["projekt", "kanban", "board", "meilenstein", "akzeptanz", "hindernis", "impediment", "spalte", "projektseite"]),
         ("notes.core", ["todo", "to-do", "to do", "aufgabe", "notes", "note ", "erledig", "abhak", "checkliste", "fortschritt", "hak "]),
         ("podcast.core", ["podcast", "hörspiel", "gesprächsrunde", "diskussionsrunde", "folge ", "vertonen", "einsprechen"]),

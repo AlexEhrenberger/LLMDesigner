@@ -332,6 +332,8 @@ extension AppModel {
         research.saveAll()
         learning.saveAll()
         finance.saveAll()
+        calendars.saveAll()
+        addressBooks.saveAll()
         podcasts.saveAll()
         agents.tasks.saveAll()
     }
@@ -349,6 +351,8 @@ extension AppModel {
         ids.formUnion(research.records.pendingSaveIDs)
         ids.formUnion(learning.courses.pendingSaveIDs)
         ids.formUnion(agents.tasks.pendingSaveIDs)
+        ids.formUnion(calendars.pendingSaveIDs)
+        ids.formUnion(addressBooks.pendingSaveIDs)
         return ids
     }
 
@@ -366,6 +370,8 @@ extension AppModel {
             research.records.discardPendingSave(id)
             learning.courses.discardPendingSave(id)
             agents.tasks.discardPendingSave(id)
+            calendars.discardPendingSave(id)
+            addressBooks.discardPendingSave(id)
         }
     }
 

@@ -3,7 +3,7 @@ import Foundation
 /// Applications next to the chat where the model helps with a piece of work. Only the menu exists so far;
 /// Writer Studio comes first. Coding Studio follows later.
 enum StudioApplication: String, CaseIterable, Identifiable {
-    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, finance, git, agents
+    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, finance, calendar, contacts, git, agents
 
     var id: String { rawValue }
 
@@ -20,6 +20,8 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .research: "Rechercherista"
         case .learning: "Learning Studio"
         case .finance: "FinanceStudio"
+        case .calendar: "Kalender"
+        case .contacts: "Adressbuch"
         case .git: "Git Studio"
         case .agents: "AgentSteps"
         }
@@ -38,6 +40,8 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .research: "binoculars"
         case .learning: "leaf"
         case .finance: "eurosign.circle"
+        case .calendar: CalendarBook.defaultSymbol
+        case .contacts: AddressBook.defaultSymbol
         case .git: "arrow.triangle.branch"
         case .agents: AgentTask.symbol
         }
@@ -55,6 +59,8 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .research: "Rechercherista – neue Recherche"
         case .learning: "Learning Studio – Lernbäume und Karteikarten"
         case .finance: "FinanceStudio – Kontostand, Buchungen und Planung"
+        case .calendar: "Kalender – Termine und Geburtstage"
+        case .contacts: "Adressbuch – Kontakte mit Telefon, E-Mail und Anschrift"
         case .git: "Git Studio – Versionen und Branches"
         case .agents: "AgentSteps – Agenten, Aufgaben und Zeitpläne"
         default: title
@@ -77,6 +83,8 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .research: "Gründlich recherchieren, Schritt für Schritt bis zum Bericht"
         case .learning: "Disziplinen, Kurse, Karteikarten und Lernfortschritt"
         case .finance: "Kontostand, Einnahmen und Ausgaben, Fixkosten und Sparziele"
+        case .calendar: "Termine in Monat, Woche und Liste, mit Wiederholungen und Geburtstagen"
+        case .contacts: "Kontakte mit Telefon, E-Mail, Anschrift und Geburtstag"
         case .git: "Commits, Branches und der Baum der Versionen"
         case .agents: "Agentische Aufgaben planen, takten und beobachten"
         }

@@ -39,6 +39,8 @@ final class ActionRegistry {
         registry.registerResearchActions()
         registry.registerLearningActions()
         registry.registerFinanceActions()
+        registry.registerCalendarActions()
+        registry.registerContactsActions()
         registry.registerPodcastActions()
         registry.registerChatActions()
         registry.registerGitActions()
