@@ -56,6 +56,11 @@ struct RootView: View {
             DeckFromDocumentSheet(request: request)
                 .environment(app)
         }
+        // email.account.signIn from the terminal, a chat or an agent: only the person types the secret here.
+        .sheet(item: Binding(get: { app.email.signInRequest.map(EmailSheetTarget.init) }, set: { app.email.signInRequest = $0?.id })) { target in
+            EmailSignInSheet(accountID: target.id)
+                .environment(app)
+        }
         .alert("PDF-Export fehlgeschlagen", isPresented: exportErrorBinding) {
             Button("OK") {}
         } message: {

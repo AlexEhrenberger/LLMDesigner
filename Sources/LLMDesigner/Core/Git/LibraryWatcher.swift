@@ -37,6 +37,7 @@ struct ExternalChanges: Sendable, Equatable {
         if ignored.contains(relative) { return true }
         return relative.contains("/Schnipsel/") || relative.hasPrefix("Chats/") || relative == "ChatFolders.json"
             || relative.hasPrefix("Attachments/") || relative.hasPrefix("Personas/") || relative.isEmpty
+            || (relative.hasPrefix("E-Mail/") && relative.contains("/Mails/"))
     }
 }
 

@@ -105,6 +105,8 @@ final class LibraryGit {
     /// Starts watching and reads the status, if the library has a repository.
     func start() {
         guard isEnabled, watcher == nil else { return }
+        // A repository made before a rule existed gets it now, before the module it protects writes anything.
+        try? GitSetup.addLaterIgnores(in: root)
         let watcher = LibraryWatcher(root: root) { [weak self] changes in
             Task { @MainActor in self?.received(changes) }
         }
@@ -332,6 +334,7 @@ extension AppModel {
         research.saveAll()
         learning.saveAll()
         finance.saveAll()
+        email.saveAll()
         podcasts.saveAll()
         agents.tasks.saveAll()
     }
@@ -349,6 +352,7 @@ extension AppModel {
         ids.formUnion(research.records.pendingSaveIDs)
         ids.formUnion(learning.courses.pendingSaveIDs)
         ids.formUnion(agents.tasks.pendingSaveIDs)
+        ids.formUnion(email.accounts.pendingSaveIDs)
         return ids
     }
 
@@ -366,6 +370,7 @@ extension AppModel {
             research.records.discardPendingSave(id)
             learning.courses.discardPendingSave(id)
             agents.tasks.discardPendingSave(id)
+            email.accounts.discardPendingSave(id)
         }
     }
 

@@ -322,6 +322,30 @@ Neu → **FinanceStudio** zeigt das Konto: oben den **Kontostand** in großen Zi
 - **Power-Zugriff „Finanzen“**: Kontostand, Einnahmen und Ausgaben des Monats, eine Buchung von Hand, die letzten Buchungen (suchbar; jede zieht als Textzeile in ein Dokument oder den Chat), Sparziele, Projekte und was im Monat frei ist.
 - **Chat**: Mit den Werkzeugen „FinanceStudio“ beantwortet das Modell Fragen zu Kontostand, Ausgaben und Planung und legt Buchungen, Sparziele und Projekte an. Kontodaten sind privat: Über MCP sind sie gesperrt, und wer außerhalb der App Buchungen liest, wird gefragt. Katalog: [Finance-Actions](plan/Finance-Actions.md).
 
+## E-Mail
+
+Kein Mail-Programm, sondern ein Zugang für Chats, Agenten und das Terminal: Die App holt neue Mails aus dem Posteingang von **iCloud-Mail**, **Gmail** und **Outlook** in die Bibliothek und sendet Text-Mails und Antworten.
+
+- **Konten** richtet man in den Einstellungen unter „E-Mail“ ein („Konto hinzufügen …“) oder mit `llmd email account add`. Der Anbieter folgt aus der Adresse.
+  - **iCloud und Gmail** nehmen ein **App-Passwort**. Der Anmeldedialog verlinkt die Seite bei Apple bzw. Google; dafür muss die Zwei-Faktor-Anmeldung an sein.
+  - **Outlook** nimmt nur noch eine Anmeldung bei Microsoft. Dafür braucht die App die Client-ID einer eigenen App-Registrierung in Microsoft Entra; der Dialog erklärt die Schritte und zeigt die Umleitungs-URI. Die Anmeldung läuft in einem Browser-Fenster.
+  - Die App prüft ein App-Passwort beim Server, bevor sie es behält. Passwörter und Tokens liegen im **Schlüsselbund**, nie in der Bibliothek.
+- **Abholen**: per „Abholen“ in den Einstellungen, `email.fetch` im Chat oder `llmd email fetch`, regelmäßig mit einer Aufgabe in AgentSteps. Beim ersten Mal kommen die neuesten 50 Mails, danach alles Neue.
+  - Beim Anbieter bleiben die Mails ungelesen, nichts wird verschoben oder gelöscht.
+  - HTML-Mails werden ohne Web-Ansicht zu Text, Zählpixel laden also nie.
+  - Anhänge stehen mit Namen und Größe da; die ganze Mail liegt als `.eml` daneben.
+- **Lesen und erledigen**: `email.mails.list` zeigt offene Mails mit Absender, Betreff und Anfang. `email.mail.read` zeigt eine ganz, `email.mail.mark` hakt sie ab (nur in der Bibliothek).
+- **Senden und antworten**: `email.send` und `email.reply`.
+  - Eine Antwort geht an den Absender (oder die Antwortadresse), mit „an alle“ auch an die übrigen Empfänger.
+  - Der Betreff bekommt „Re:“, die Antwort landet im selben Verlauf und zitiert das Original.
+  - Die Signatur des Kontos steht darunter. Gesendetes liegt als Kopie in der Bibliothek; bei iCloud legt die App sie auch im Ordner „Gesendet“ ab.
+- **Sicherheit**:
+  - Wer außerhalb der App Mails liest, wird jedes Mal gefragt, und jede Mail, die hinausgeht, fragt vorher.
+  - Der Dialog zeigt alle Empfänger und den ganzen Text. Auch ein Chat, der sonst alles ohne Rückfrage darf, fragt hier.
+  - Über MCP sind Mails gesperrt.
+  - Solange CometAPI die Quelle ist, erreicht keine Mail ein Modell.
+- **Chat**: Werkzeuggruppe „E-Mail“. Katalog: [E-Mail-Actions](plan/EMail-Actions.md).
+
 ## AgentSteps
 
 Agenten, die allein arbeiten: Neu → **AgentSteps** öffnet das Dashboard. Links stehen, was gerade läuft, was auf dich wartet, die Aufgaben mit ihrem nächsten Termin und die letzten Läufe; rechts der Baukasten einer Aufgabe, die Zeitleiste eines Laufs oder der Chat für eine neue Aufgabe; unten läuft das **Agentenprotokoll** wie in einem Terminal mit.
@@ -377,6 +401,6 @@ sequenceDiagram
 
 ## Bibliotheken
 
-Alles – Chats, Dokumente, Bilder, Personas, Gedächtnis, Skills, Zitate, Romanwelten, Notes, Projekte, Podcasts, Einstellungen – liegt in einer **Bibliothek** (`Name.llmdlibrary`). Unten links wechselt man zwischen Bibliotheken; sie sehen nichts voneinander. Details: [Speicherformate](speicherformate.md).
+Alles – Chats, Dokumente, Bilder, Personas, Gedächtnis, Skills, Zitate, Romanwelten, Notes, Projekte, Podcasts, abgeholte Mails, Einstellungen – liegt in einer **Bibliothek** (`Name.llmdlibrary`). Unten links wechselt man zwischen Bibliotheken; sie sehen nichts voneinander. Details: [Speicherformate](speicherformate.md).
 
 **Tresor**: Im Bibliotheksmenü unten links verschlüsselt „Als Tresor verschlüsseln …“ die ganze Bibliothek mit **AES-256**. Sie zieht in ein verschlüsseltes Disk-Image in einem Paket `Name.llmdtresor`; das unverschlüsselte Original kommt danach in den Papierkorb (leeren, damit der Klartext weg ist). Den Schlüssel leitet nur LLM Designer aus deinem Passwort ab: Außerhalb der App ist der Tresor nicht lesbar, auch der Finder öffnet ihn mit dem Passwort nicht. Beim Öffnen fragt die App nach dem Passwort; solange die Bibliothek offen ist, ist sie unsichtbar eingebunden, beim Wechseln oder Beenden wird sie wieder gesperrt. Im Menü stehen dann „Sicherung anlegen …“ (eine verschlüsselte Kopie, z. B. nach iCloud Drive), „Passwort ändern …“ und „Unverschlüsselte Kopie anlegen …“. Ein vergessenes Passwort lässt sich nicht wiederherstellen; kein Befehl, keine Action und kein Modell bekommt es je zu sehen.

@@ -73,16 +73,16 @@ Ein Lauf ist eine Folge zusammengehöriger Actions mit gemeinsamem A/B-Zustand: 
 
 Ergebnisse mit fremden Inhalten kommen eingerahmt mit zufälliger Kennung zum Modell (`<fremd-a1b2c3>…</fremd-a1b2c3>`). Das ist nur eine Hilfe, kein Schutz; den Schutz leistet 4.2. Der Chat darf sich nicht selbst Nachrichten schicken (Rekursionsschutz).
 
-### 4.5 Finanzsperre bei CometAPI
+### 4.5 Finanz- und Mailsperre bei CometAPI
 
-CometAPI ist die einzige Quelle außerhalb dieses Macs. Solange sie gewählt ist, erreicht nichts aus dem FinanceStudio ein Modell, egal was eingestellt oder freigegeben ist (`FinanceFirewall`):
+CometAPI ist die einzige Quelle außerhalb dieses Macs. Solange sie gewählt ist, erreicht nichts aus dem FinanceStudio und nichts aus dem E-Mail-Modul ein Modell, egal was eingestellt oder freigegeben ist (`FinanceFirewall`, gesperrte Module `finance` und `email`). Wo unten „Finanz…“ steht, gilt dasselbe für Mails:
 
-- **Registry**: Für Chat und Agent werden `finance.*` abgelehnt, ebenso Aufrufe, die einen Chat mit Finanzergebnissen nennen oder einen Pfad in, gleich oder über `Finanzen/`. Die Prüfung steht vor Freigabe und Vorabprüfung. Ein Lauf, dessen Antwort an CometAPI geht, bleibt gesperrt, auch wenn die Quelle währenddessen umgestellt wird (`RunState.modelIsRemote`).
+- **Registry**: Für Chat und Agent werden `finance.*` und `email.*` abgelehnt, ebenso Aufrufe, die einen Chat mit solchen Ergebnissen nennen oder einen Pfad in, gleich oder über `Finanzen/` oder `E-Mail/`. Die Prüfung steht vor Freigabe und Vorabprüfung. Ein Lauf, dessen Antwort an CometAPI geht, bleibt gesperrt, auch wenn die Quelle währenddessen umgestellt wird (`RunState.modelIsRemote`).
 - **Werkzeuge**: Die Finanz-Werkzeuge werden gar nicht erst angeboten.
 - **Chats**: Ein Chat mit Finanzergebnissen (erledigter `finance.*`-Schritt im Verlauf) geht nicht an CometAPI, auch nicht für Gliederung und Folgefragen. Ein Lauf von AgentSteps, dessen Plan das FinanceStudio benutzt, ebenfalls nicht.
 - **Gedächtnis**: Chats mit Finanzergebnissen kommen nie ins Gedächtnis; ältere Erinnerungen aus ihnen gehen nicht in Prompts und nicht an `memory.list`.
 - **Studio und Bildschirm**: Die KI-Kategorisierung der Buchungen verweigert CometAPI; „Bildschirm betrachten“ verweigert, solange FinanceStudio oder sein Modul im Power-Zugriff zu sehen ist.
-- **Client**: Als letzte Tür lehnt `LLMClient` jede Anfrage an CometAPI ab, die ein Werkzeug `finance_*` anbietet oder einen solchen Aufruf enthält.
+- **Client**: Als letzte Tür lehnt `LLMClient` jede Anfrage an CometAPI ab, die ein Werkzeug `finance_*` oder `email_*` anbietet oder einen solchen Aufruf enthält.
 
 Grenze: Text, den eine Person oder ein Programm über MCP selbst aus dem FinanceStudio kopiert und in einen Chat schreibt, kann die App nicht als Finanzdaten erkennen.
 
@@ -93,10 +93,19 @@ Grenze: Text, den eine Person oder ein Programm über MCP selbst aus dem Finance
 - Das Image ist nur während der Sitzung eingebunden, unter dem temporären Ordner des Benutzers (Rechte 0700), mit `-nobrowse` und ohne Spotlight-Index. Schließen, Wechseln und Beenden hängen es aus; lässt es sich nicht wieder einbinden, öffnet die App eine andere Bibliothek, damit keine Daten unverschlüsselt an der Stelle des Images landen.
 - Verschlüsseln legt das Original erst in den Papierkorb, wenn die Kopie im Tresor Datei für Datei geprüft ist.
 
+### 4.7 E-Mail
+
+- Empfangene Mails sind fremd und privat (A und B). `email.mails.list` und `email.mail.read` fragen außerhalb der Oberfläche jedes Mal und sind über MCP gesperrt. `email.fetch` gibt nur Anzahl und IDs zurück, und Mails werden nur über ihre ID angesprochen, nie über einen Betreff, den ein Fremder geschrieben hat.
+- `email.send` und `email.reply` wirken nach außen (C) und verlangen außerhalb der Oberfläche **immer** eine Freigabe (`ActionPreflight.needsConsent`), auch bei einer Stufe „erlauben“ oder einem Chat, der alles darf. Der Dialog zeigt Absender, alle Empfänger mit Bcc, Betreff und den ganzen Text. `email.reply` liest die Original-Mail mit und ist A, B und C zugleich.
+- App-Passwörter und Refresh-Tokens gehen nur durch die Anmeldedialoge der App in den Schlüsselbund. Keine Action nimmt sie an oder gibt sie aus. Fehlermeldungen geben nur die Antwort des Servers wieder, und Server wiederholen kein Login.
+- Kopfzeilen: Adressen mit Leerraum, Steuerzeichen oder `<>()[],;:"\` sind ungültig, Empfänger mit Zeilenumbruch ein Fehler. Namen und Betreff verlieren ihre Zeilenenden. Message-IDs aus fremden Mails werden nur als `<…>` ohne Leerraum übernommen, Passwörter mit Steuerzeichen nie an IMAP geschickt.
+- HTML-Mails werden ohne Web-Ansicht zu Text (keine Zählpixel). Beim Anbieter bleibt alles ungelesen und unverändert (`EXAMINE`, `BODY.PEEK`).
+- Abgeholte Mails kommen nicht in den Git-Verlauf der Bibliothek (`/E-Mail/*/Mails/`), damit kein `git.push` sie mitnimmt.
+
 ## 5. MCP
 
 - Der MCP-Client gilt als `fremd`: A ist immer gesetzt.
-- Sensible Gruppen (B: `memory.*`, `persona.files.*`) sind gesperrt.
+- Sensible Gruppen (B: `memory.*`, `persona.files.*`, Mails lesen und beantworten) sind gesperrt.
 - `outbound` nur nach Freigabe.
 
 ## 6. Angriffssammlung

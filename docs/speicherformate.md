@@ -40,6 +40,7 @@ flowchart LR
     L --> RE["Recherchen/‹id›/<br/>recherche.json"]
     L --> LE["Lernen/<br/>lernen.json, ‹id›/kurs.json, ‹id›/Material/"]
     L --> FI["Finanzen/Konten/‹id›/<br/>finanzen.json, Buchungen/‹yyyy-MM›.json"]
+    L --> EM["E-Mail/‹id›/<br/>konto.json, Mails/‹id›.json und .eml"]
     L --> PD["Präsentationen/Designs/<br/>eigene CSS-Designs"]
     L --> AG["AgentSteps/<br/>Aufgaben/‹id›.json, Protokolle/‹id›.json"]
 ```
@@ -550,6 +551,57 @@ Die **Buchungen** liegen je Monat in `Finanzen/Konten/<id>/Buchungen/<yyyy-MM>.j
 
 Der **CSV-Import** erkennt Kodierung (UTF-8 oder Windows-1252), Trennzeichen, Zeilen vor der Kopfzeile und die Spalten an ihren Namen: Buchungstag/Datum (sonst Wertstellung), Betrag/Umsatz oder Soll und Haben (auch mit S/H-Spalte), Empfänger, Zahlungspflichtige*r (bei Eingängen), Verwendungszweck, Buchungstext, IBAN, Saldo, Währung. Dezimalkomma oder -punkt entscheidet die Mehrheit der Beträge.
 
+## E-Mail
+
+Jedes **Konto** ist ein Ordner `E-Mail/<id>/` mit `konto.json` (`{"format":1,"konto":…}`). Ein Konto enthält kein Geheimnis: App-Passwort oder Microsoft-Refresh-Token liegen im **Schlüsselbund** (generisches Passwort, Dienst `app.llmdesigner.LLMDesigner.email`, Konto = die ID, Inhalt `{"art":"app-passwort"|"oauth","geheimnis":…}`) und gehen beim Entfernen des Kontos mit.
+
+```json
+{
+  "format" : 1,
+  "konto" : {
+    "abgeholt" : "2026-12-03T09:15:00Z",
+    "abgleich" : { "INBOX" : { "letzteUID" : 4711, "uidValidity" : 41 } },
+    "absender" : "Mara Beispiel",
+    "adresse" : "mara@icloud.com",
+    "anbieter" : "icloud",
+    "erstellt" : "…", "geaendert" : "…", "id" : "…",
+    "name" : "Privat",
+    "signatur" : "Viele Grüße\nMara"
+  }
+}
+```
+
+- `anbieter` ist `icloud`, `gmail` oder `outlook`.
+- `benutzer` steht nur da, wenn der Login nicht die Adresse ist (iCloud nimmt manchmal nur den Teil vor dem „@“).
+- `clientID` und `mandant` gibt es nur bei Outlook (Vorgabe `common`).
+- `abgleich` merkt sich je Server-Ordner die `uidValidity` und die letzte abgeholte UID. Nummeriert der Server den Ordner neu, beginnt das Abholen wieder bei den neuesten Mails.
+
+Jede **Mail** liegt in `E-Mail/<konto>/Mails/` zweimal: als `<id>.eml`, genau wie sie vom Server kam oder hinausging, und als `<id>.json` (`{"format":1,"mail":…}`) mit dem, was die App daraus gelesen hat:
+
+```json
+{
+  "format" : 1,
+  "mail" : {
+    "an" : ["mara@icloud.com"], "antwortAn" : ["Eva Liste <liste@example.org>"], "cc" : ["tom@example.org"],
+    "anhaenge" : [{ "groesse" : 48213, "name" : "Rechnung.pdf", "typ" : "application/pdf" }],
+    "betreff" : "Ausflug", "datum" : "…", "empfangen" : "…", "erstellt" : "…", "geaendert" : "…",
+    "groesse" : 61234, "id" : "…", "konto" : "…", "messageID" : "<t3@example.org>",
+    "ordner" : "INBOX", "richtung" : "eingang", "text" : "Wer kommt mit?",
+    "uid" : 4711, "uidValidity" : 41, "verweise" : ["<t0@example.org>"], "von" : "Eva <eva@example.org>"
+  }
+}
+```
+
+- Adressen stehen als eine Zeile `Name <adresse>`.
+- `richtung` ist `eingang` oder `ausgang`; Gesendetes hat `ordner: "Gesendet"`, `bcc` und `erledigt: true`.
+- `text` ist der Klartext der Mail. Hatte sie nur HTML, ist er daraus gewonnen (`ausHTML: true`), ohne Web-Ansicht und ohne etwas nachzuladen.
+- `anhaenge` nennt nur Namen, Typ und Größe; die Anhänge selbst stecken in der `.eml`.
+- `erledigt` und `beantwortet` (die ID der Antwort) gelten nur in der Bibliothek; beim Anbieter bleibt die Mail ungelesen.
+- `antwortAuf` und `verweise` halten den Verlauf zusammen.
+- Von einer Mail über 25 MB steht nur der Kopf in der `.eml`, und `text` sagt das.
+
+Mit Git bleiben die Mails außerhalb des Verlaufs (`/E-Mail/*/Mails/` in `.gitignore`), die Konten nicht.
+
 ## Tresor
 
 Ein **Tresor** ist eine mit AES-256 verschlüsselte Bibliothek, für Sicherungen in iCloud oder auf Laufwerken, die andere lesen können. Er ist ein Paket `Name.llmdtresor` (Typ `app.llmdesigner.vault`) mit zwei Dingen:
@@ -571,4 +623,4 @@ Verschlüsseln kopiert die Bibliothek mit `ditto` in das Image, prüft Anzahl un
 
 ## Git
 
-Ist Git eingeschaltet, ist die Bibliothek selbst das Repository (`.git/` im Paket). Die App legt `.gitignore` und `.gitattributes` an; beide darf man ändern. Nicht versioniert werden `Einstellungen.plist` (enthält API-Schlüssel), `Chats/`, `ChatFolders.json`, `Attachments/`, `Personas/`, `SidebarStacks.json`, `llmd.token`/`llmd.sock`, `Podcasts/*/Schnipsel/`, `AgentSteps/Protokolle/`, die Schnappschüsse von Aufträgen und Dateien über 50 MB (die App trägt sie unter einer eigenen Überschrift in `.gitignore` ein). Commits der App haben unter dem Betreff eine Zeile je Ding (`- Dokument „Hausarbeit“: 2 Absätze geändert`); Commits von Agenten (AgentSteps) zusätzlich die Trailer `Auftrag:`, `Schritt:` und `Lauf:`; jeder Lauf arbeitet auf einem Branch `agent/‹titel›-‹kurz-id›`, der am Ende mit einem Merge-Commit zurückkommt. Ein optionaler `pre-commit`-Hook ruft `llmd git flush` auf; die App selbst ruft Git immer ohne Hooks auf. In `.git/config` steht der Merge-Treiber der App (`merge.llmd.driver = "…/Contents/Helpers/llmd" git merge-file %O %A %B %P`), den `.gitattributes` für `Documents/*.md` und `*.json` nennt; fehlt er (Klon auf einem anderen Mac), führt Git zeilenweise zusammen, und die App repariert Dateien mit Konfliktmarken beim nächsten Lesen. Den Wert schreibt die App bei jedem Start selbst; andere Programme startende Einstellungen in `.git/config` lehnt sie ab.
+Ist Git eingeschaltet, ist die Bibliothek selbst das Repository (`.git/` im Paket). Die App legt `.gitignore` und `.gitattributes` an; beide darf man ändern. Nicht versioniert werden `Einstellungen.plist` (enthält API-Schlüssel), `Chats/`, `ChatFolders.json`, `Attachments/`, `Personas/`, die Mails unter `E-Mail/*/Mails/` (auch in Repositories von vorher: die App trägt die Regel beim Start einmal nach), `SidebarStacks.json`, `llmd.token`/`llmd.sock`, `Podcasts/*/Schnipsel/`, `AgentSteps/Protokolle/`, die Schnappschüsse von Aufträgen und Dateien über 50 MB (die App trägt sie unter einer eigenen Überschrift in `.gitignore` ein). Commits der App haben unter dem Betreff eine Zeile je Ding (`- Dokument „Hausarbeit“: 2 Absätze geändert`); Commits von Agenten (AgentSteps) zusätzlich die Trailer `Auftrag:`, `Schritt:` und `Lauf:`; jeder Lauf arbeitet auf einem Branch `agent/‹titel›-‹kurz-id›`, der am Ende mit einem Merge-Commit zurückkommt. Ein optionaler `pre-commit`-Hook ruft `llmd git flush` auf; die App selbst ruft Git immer ohne Hooks auf. In `.git/config` steht der Merge-Treiber der App (`merge.llmd.driver = "…/Contents/Helpers/llmd" git merge-file %O %A %B %P`), den `.gitattributes` für `Documents/*.md` und `*.json` nennt; fehlt er (Klon auf einem anderen Mac), führt Git zeilenweise zusammen, und die App repariert Dateien mit Konfliktmarken beim nächsten Lesen. Den Wert schreibt die App bei jedem Start selbst; andere Programme startende Einstellungen in `.git/config` lehnt sie ab.

@@ -25,6 +25,10 @@ enum TestApp {
         let app = AppModel()
         // No test reaches the real Qwen TTS service; those that speak put a stand-in here.
         app.podcastSpeechServer = URL(string: "http://127.0.0.1:9")!
+        // No test touches the person's keychain or a real mail server; the mail tests put scripted servers here.
+        app.email.credentials = MemoryEmailCredentials()
+        app.email.transport = { endpoint in throw MailError.connection(host: endpoint.host, reason: "Im Test gibt es kein Netz.") }
+        app.email.tokenFetcher = { _ in throw MailError.connection(host: "login.microsoftonline.com", reason: "Im Test gibt es kein Netz.") }
         return app
     }()
 }

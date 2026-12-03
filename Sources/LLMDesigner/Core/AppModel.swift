@@ -678,6 +678,8 @@ final class AppModel {
     /// FinanceStudio: the open account's bookings, categories and the plan of income, fixed costs, projects and goals.
     /// Another account opened replaces it (see `selectFinanceAccount`).
     var finance: FinanceLibrary
+    /// E-Mail: accounts and their mails in `E-Mail/`, secrets in the keychain (see AppModel+Email.swift).
+    @ObservationIgnored let email = EmailCenter(folder: AppLibrary.current.url.appendingPathComponent("E-Mail", isDirectory: true))
     /// Learning Studio's automatic course creation from a PDF, lesson by lesson (see AppModel+CourseBuild.swift).
     @ObservationIgnored let courseBuild = CourseBuildCenter()
     /// Lesson tests: questions being written, answers being graded (see AppModel+LessonTest.swift).
@@ -845,6 +847,7 @@ final class AppModel {
         research.saveAll()
         learning.saveAll()
         finance.saveAll()
+        email.saveAll()
         podcastPlayer.stop()
         stopAllPodcasts()
         flushEdits()

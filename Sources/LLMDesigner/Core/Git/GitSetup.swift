@@ -18,6 +18,9 @@ enum GitSetup {
     /Attachments/
     /Personas/
 
+    # E-Mail: abgeholte und gesendete Mails bleiben lokal, ohne Verlauf
+    /E-Mail/*/Mails/
+
     # Zustand ohne Inhalt
     /SidebarStacks.json
     .DS_Store
@@ -32,6 +35,24 @@ enum GitSetup {
     """
 
     static let largeFilesHeader = "# Größer als 50 MB, deshalb nicht im Verlauf (von LLM Designer eingetragen)"
+
+    /// Rules that came after a library's `.gitignore` was written, as heading and path. Mails are copies of what the
+    /// provider keeps, private and written by others: like chats they get no history, and no push takes them along.
+    static let laterIgnores = [("# E-Mail: abgeholte und gesendete Mails bleiben lokal, ohne Verlauf", "/E-Mail/*/Mails/")]
+
+    /// Adds the later rules to an existing `.gitignore` once. A rule counts as there while its heading or its path
+    /// is, so whoever comments out the path keeps that choice.
+    static func addLaterIgnores(in root: URL) throws {
+        let url = root.appendingPathComponent(".gitignore")
+        guard var text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let existing = Set(text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
+        let missing = laterIgnores.filter { !existing.contains($0.0) && !existing.contains($0.1) }
+        guard !missing.isEmpty else { return }
+        for (heading, path) in missing {
+            text += (text.hasSuffix("\n") ? "" : "\n") + "\n" + heading + "\n" + path + "\n"
+        }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
 
     static let attributesContent = """
     # Angelegt von LLM Designer.

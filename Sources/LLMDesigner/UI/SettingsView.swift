@@ -99,6 +99,8 @@ struct SettingsView: View {
 
             ActionSettings()
 
+            EmailSettingsSection()
+
             Section {
                 Picker("Papierformat", selection: $app.pdfPaperSize) {
                     ForEach(PaperSize.allCases) { size in

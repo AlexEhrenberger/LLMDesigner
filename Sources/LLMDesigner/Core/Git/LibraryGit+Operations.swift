@@ -145,7 +145,7 @@ extension LibraryGit {
         guard let main = item.mainPath else { return [item.key] }
         let folder = (main as NSString).deletingLastPathComponent
         switch item.kind {
-        case .podcast, .template, .research, .course: return [folder]
+        case .podcast, .template, .research, .course, .email: return [folder]
         case .world: return [main, "Geschichten/Bilder/\(item.key)", "Geschichten/Videos/\(item.key)"]
         case .source: return [main, "Zitate/Anhänge/\(item.key)"]
         case .project: return [main, "Projekte/Audio/\(item.key)"]

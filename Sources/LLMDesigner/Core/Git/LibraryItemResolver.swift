@@ -3,7 +3,7 @@ import Foundation
 /// What a file in the library belongs to, so lists show "Hausarbeit Statistik" instead of `Documents/3BC4….md`.
 enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
     case document, presentation, source, world, note, project, podcast, dataBlock, template, research, course
-    case learning, finance, agentTask, skills, designs, library, other
+    case learning, finance, email, agentTask, skills, designs, library, other
 
     var label: String {
         switch self {
@@ -20,6 +20,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .course: "Kurs"
         case .learning: "Lernen"
         case .finance: "Finanzen"
+        case .email: "E-Mail-Konto"
         case .agentTask: "Agenten-Aufgabe"
         case .skills: "Skills"
         case .designs: "Folien-Designs"
@@ -42,6 +43,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .research: "Rechercherista"
         case .course, .learning: "Learning Studio"
         case .finance: "FinanceStudio"
+        case .email: "E-Mail"
         case .agentTask: "AgentSteps"
         case .skills: "Skills"
         case .library, .other: "Bibliothek"
@@ -61,6 +63,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .research: StudioApplication.research.symbol
         case .course, .learning: StudioApplication.learning.symbol
         case .finance: StudioApplication.finance.symbol
+        case .email: "envelope"
         case .agentTask: StudioApplication.agents.symbol
         case .skills: "sparkles"
         case .library: "books.vertical"
@@ -150,6 +153,9 @@ struct LibraryItemResolver {
             // The layout before there were several accounts.
             if second == "Buchungen", parts.count > 2 { return (.finance, path, path) }
             return (.finance, "Finanzen", "Finanzen/finanzen.json")
+        case "E-Mail":
+            // An account with all its mails is one item; a commit names the account, not every mail.
+            if let id = uuid(second) { return (.email, "E-Mail/\(id)", "E-Mail/\(id)/konto.json") }
         case "AgentSteps":
             if second == "Aufgaben", let id = uuid(parts.count > 2 ? parts[2] : nil) { return (.agentTask, id, path) }
         case "Skills.json":
@@ -196,6 +202,7 @@ struct LibraryItemResolver {
             let month = (path as NSString).lastPathComponent.replacingOccurrences(of: ".json", with: "")
             fallback = place.mainPath?.hasSuffix("finanzen.json") == true ? "Konto und Planung" : "Buchungen \(FinanceDay(month + "-01")?.monthTitle ?? month)"
         case .designs: fallback = "Eigene Folien-Designs"
+        case .email: fallback = "E-Mail-Konto"
         case .library, .other: fallback = path
         default:
             // A side file whose owner is unknown (a picture in `Documents/Bilder/`) is named by its file.

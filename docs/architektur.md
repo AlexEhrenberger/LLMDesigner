@@ -183,6 +183,26 @@ Der Runner geht den Plan selbst durch; jeder KI-Schritt beginnt mit frischem Kon
 | Tectonic | PDF-Satz von Dokumenten | `LaTeXExport` → `tectonic` |
 | Python + matplotlib | Plots, Diagramme aus Tabellen | `MathPlotRenderer`, `Agg`-Backend |
 | Crossref, DNB, Open Library, Google Books, arXiv | Quellen importieren | `CitationLookup` |
+| iCloud-Mail, Gmail, Outlook | Mails abholen und senden | IMAP (993, TLS) und SMTP (465 TLS, 587 STARTTLS) über `URLSessionStreamTask`, ohne Bibliothek von außen; Outlook-Anmeldung über login.microsoftonline.com (`EmailOAuth`) |
+
+## E-Mail
+
+```mermaid
+flowchart LR
+    ACT["email.* Actions<br/>Einstellungen"] --> EC["EmailCenter"]
+    EC --> CR["Schlüsselbund<br/>App-Passwort, Refresh-Token"]
+    EC --> OA["EmailOAuth<br/>Browser-Fenster, PKCE"]
+    EC --> F["EmailFetcher<br/>IMAPClient: EXAMINE, UID FETCH BODY.PEEK"]
+    EC --> S["SMTPClient<br/>STARTTLS, AUTH, DATA"]
+    F --> MC["MailConnection<br/>MailTransport (TLS)"]
+    S --> MC
+    F --> MI["MIME: Kopf, Teile, Text"]
+    MI --> MB["EmailMailbox<br/>E-Mail/‹konto›/Mails/‹id›.json + .eml"]
+```
+
+Das Modul spricht IMAP und SMTP selbst, mit dem kleinen Teil der Protokolle, den es braucht. `URLSessionStreamTask` ist die einzige Systemschnittstelle, die eine offene Verbindung nachträglich auf TLS umstellen kann (STARTTLS für iCloud und Outlook). Die Verbindung hängt hinter dem Protokoll `MailTransport`: Tests setzen dort einen geskripteten Server ein und erreichen nie das Netz. Ebenso ersetzen sie den Schlüsselbund (`EmailCredentialStore`) und den Token-Endpunkt von Microsoft (`OAuthTokenFetcher`).
+
+Das Zerlegen großer Mails läuft abseits des Main Actors (`EmailMessage.incoming`), das Schreiben auf einer eigenen Queue je Postfach. Konten sind ein `RecordLibrary` wie die neueren Studios. Mails stehen in einem eigenen kleinen Speicher, der beim ersten Zugriff lädt und sofort schreibt, weil sich eine Mail nicht ändert, während jemand tippt. Die Sperre bei CometAPI ist dieselbe wie beim FinanceStudio (`FinanceFirewall.lockedModules`). Einzelheiten: [E-Mail-Actions](plan/EMail-Actions.md).
 
 ## Nebenläufigkeit
 
