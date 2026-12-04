@@ -38,30 +38,102 @@ struct CometAPITokenTests {
         #expect(ignore.hasPrefix("/Einstellungen.plist\n"))
     }
 
-    @Test func onlyQwen35_27BIsOffered() throws {
-        let models = try LLMClient.cometModels(from: ["gpt-4.1", "qwen3.7-plus", "qwen3.5-35b-a3b", "qwen3.5-27b"])
-        #expect(models.map(\.id) == ["qwen3.5-27b"])
-        #expect(models.allSatisfy { $0.isVision && $0.isLoaded && $0.acceptsTools && $0.workingContextLength == LMModel.cometContextBudget })
-        // A list that can't be read still lets the chat try; one without the model says it is gone.
-        #expect(try LLMClient.cometModels(from: []).map(\.id) == ["qwen3.5-27b"])
-        #expect(throws: LLMError.self) { try LLMClient.cometModels(from: ["qwen3.5-35b-a3b"]) }
+    /// A catalog as CometAPI's `/api/models` sends it, with made-up models; the context comes in several spellings.
+    private func catalog() throws -> [CometCatalog.Entry] {
+        let json = #"""
+        {"success": true, "data": [
+          {"id": "beispiel-chat-pro", "name": "Beispiel Chat Pro", "provider": "OpenAI", "provider_sort": 111, "model_sort": 20,
+           "model_type": "text", "features": ["text-to-text", "image-to-text"], "context_length": "200K",
+           "pricing": {"currency": "USD / M Tokens", "input": 0.3, "output": 1.2, "per_request": null, "ratio": 0.8},
+           "matched_models": {"beispiel-chat-pro-0901": {"input": 0.25, "output": 1.0, "per_request": null}}},
+          {"id": "beispiel-klein", "name": "Beispiel Klein", "provider": "OpenAI", "provider_sort": 111, "model_sort": 10,
+           "model_type": "text", "features": ["text-to-text"], "context_length": "1,050,000",
+           "pricing": {"input": 0.075, "output": 0.3}, "matched_models": null},
+          {"id": "anderer-text", "name": "Anderer Text", "provider": "Aliyun", "provider_sort": 94, "model_sort": 5,
+           "model_type": "", "features": [], "context_length": null, "pricing": {"input": null, "output": null, "billing_mode": "tiered_expr"}},
+          {"id": "beispiel-bild", "name": "Beispiel Bild", "provider": "OpenAI", "provider_sort": 111, "model_type": "image",
+           "features": ["text-to-image"], "pricing": {"per_request": 0.04}},
+          {"id": "beispiel-stimme", "provider": "OpenAI", "model_type": "", "features": ["text-to-speech"], "pricing": {}},
+          {"id": "angekuendigt", "name": "", "provider": "OpenAI", "model_type": "text", "upcoming": true,
+           "pricing": {"input": 75, "output": 75}},
+          {"kaputt": true}
+        ]}
+        """#
+        struct Reply: Decodable { let data: [Lossy<CometCatalog.Entry>] }
+        return try JSONDecoder().decode(Reply.self, from: Data(json.utf8)).data.compactMap(\.value)
     }
 
-    /// Whatever model a chat, run or caller names, CometAPI is asked for Qwen 3.5 27B.
-    @Test func everyRequestGoesToQwen35_27B() async throws {
-        let server = try FakeLLMServer(script: [.text("Hallo.")])
+    @Test func chatModelsComeWithTheDefaultFirst() throws {
+        let entries = try catalog()
+        #expect(entries.count == 6, "der kaputte Eintrag fällt weg, nicht der ganze Katalog")
+        // Announced models have a placeholder instead of a price; an empty name is none.
+        let announced = try #require(entries.first { $0.id == "angekuendigt" })
+        #expect(announced.price == nil && announced.name == nil)
+        let listed = ["beispiel-bild", "beispiel-klein", "qwen3.5-27b", "beispiel-chat-pro-0901", "anderer-text",
+                      "beispiel-stimme", "text-embedding-neu", "unbekannt-9b", "beispiel-chat-pro", "beispiel-klein"]
+            .map { CometCatalog.ListedModel(id: $0) }
+        let models = CometCatalog.models(listed: listed, catalog: entries)
+        #expect(models.map(\.id) == ["qwen3.5-27b", "beispiel-chat-pro", "beispiel-chat-pro-0901", "beispiel-klein",
+                                     "anderer-text", "unbekannt-9b"])
+        #expect(models.allSatisfy { $0.isLoaded && $0.acceptsTools && $0.workingContextLength == LMModel.cometContextBudget })
+
+        let standard = try #require(models.first)
+        #expect(standard.displayName == "Qwen 3.5 27B" && standard.isVision && standard.maxContextLength == LMModel.cometContextLength)
+        let pro = try #require(models.first { $0.id == "beispiel-chat-pro" })
+        #expect(pro.displayName == "Beispiel Chat Pro" && pro.publisher == "OpenAI" && pro.isVision)
+        #expect(pro.maxContextLength == 200 * 1024 && pro.price?.label == "$0.30 / $1.20")
+        // A version of an entry has its own price but not the entry's name.
+        let version = try #require(models.first { $0.id == "beispiel-chat-pro-0901" })
+        #expect(version.displayName == "beispiel-chat-pro-0901" && version.price?.label == "$0.25 / $1")
+        let small = try #require(models.first { $0.id == "beispiel-klein" })
+        #expect(!small.isVision && small.maxContextLength == 1_050_000 && small.price?.label == "$0.075 / $0.30")
+        let other = try #require(models.first { $0.id == "anderer-text" })
+        #expect(other.publisher == "Qwen" && other.price?.label == nil)
+        #expect(models.last?.publisher == CometCatalog.otherProviders)
+    }
+
+    @Test func theDefaultIsAlwaysOffered() {
+        // Neither an empty nor an unreadable list nor a missing catalog takes it away.
+        #expect(CometCatalog.models(listed: [], catalog: []).map(\.id) == ["qwen3.5-27b"])
+        let listed = ["gpt-neu", "claude-neu", "qwen-image-neu"].map { CometCatalog.ListedModel(id: $0) }
+        let models = CometCatalog.models(listed: listed, catalog: [])
+        #expect(models.map(\.id) == ["qwen3.5-27b", "claude-neu", "gpt-neu"])
+        #expect(models.map(\.publisher) == ["Qwen", "Anthropic", "OpenAI"])
+        // The server's hint about endpoints, where there is one, keeps out what doesn't answer in a chat.
+        let hinted = [CometCatalog.ListedModel(id: "ohne-chat", supportedEndpointTypes: ["openai-response"]),
+                      CometCatalog.ListedModel(id: "mit-chat", supportedEndpointTypes: ["openai", "anthropic"])]
+        #expect(CometCatalog.models(listed: hinted, catalog: []).map(\.id) == ["qwen3.5-27b", "mit-chat"])
+    }
+
+    @Test func contextAndPricesAreReadAsTheCatalogWritesThem() {
+        #expect(CometCatalog.parseContext("1048576") == 1_048_576)
+        #expect(CometCatalog.parseContext("1,000k tokens") == 1_024_000)
+        #expect(CometCatalog.parseContext("1.0M") == 1_048_576)
+        #expect(CometCatalog.parseContext("unbekannt") == nil)
+        #expect(ModelPrice(input: 75, output: 300).label == "$75 / $300")
+        #expect(ModelPrice(input: 1.4, output: 4.409999999999999).label == "$1.40 / $4.41")
+        #expect(ModelPrice(perRequest: 0.04).label == "$0.04 je Anfrage")
+        #expect(ModelPrice(input: 0.05, output: 0.4).label == "$0.05 / $0.40")
+        #expect(ModelPrice().label == nil)
+    }
+
+    /// CometAPI is asked for the model a chat, run or caller names; Qwen's thinking switch only goes to Qwen.
+    @Test func requestsGoToTheChosenModel() async throws {
+        let server = try FakeLLMServer(script: [.text("Hallo."), .text("Hallo.")])
         defer { server.stop() }
-        server.completions = ["Ja."]
+        server.completions = ["Ja.", "Ja."]
         let client = try LLMClient(provider: .cometAPI, endpoint: server.endpoint, apiKey: "sk-test-neutral")
         let question = [ChatPayloadMessage(role: "user", content: "Hallo")]
-        for try await _ in client.streamChat(model: "qwen3.5-35b-a3b", messages: question, temperature: nil) {}
+        for try await _ in client.streamChat(model: "qwen3.5-27b", messages: question, temperature: nil, thinking: true) {}
+        for try await _ in client.streamChat(model: "beispiel-chat-pro", messages: question, temperature: nil) {}
         _ = try await client.complete(model: "qwen4-max", messages: question, temperature: 0, maxTokens: 10)
-        #expect(server.requests.first?["model"] == "qwen3.5-27b")
-        #expect(server.seenCompletions.first?["model"] == "qwen3.5-27b")
-        // Local sources answer with the model they are asked for.
-        let local = try LLMClient(provider: .lmStudio, endpoint: server.endpoint, apiKey: nil)
-        _ = try await local.complete(model: "fake", messages: question, temperature: 0, maxTokens: 10)
-        #expect(server.seenCompletions.last?["model"] == "fake")
+        _ = try await client.complete(model: "beispiel-klein", messages: question, temperature: 0, maxTokens: 10)
+        #expect(server.requests.map { $0["model"] } == ["qwen3.5-27b", "beispiel-chat-pro"])
+        #expect(server.requests.first?["enable_thinking"] == true)
+        #expect(server.requests.last?["enable_thinking"] == nil)
+        #expect(server.seenCompletions.map { $0["model"] } == ["qwen4-max", "beispiel-klein"])
+        #expect(server.seenCompletions.first?["enable_thinking"] == false)
+        #expect(server.seenCompletions.last?["enable_thinking"] == nil)
     }
 }
 
@@ -151,7 +223,7 @@ struct CometAPIFinanceTests {
     }
 
     @Test func theKeyNeverLandsInTheSettings() async throws {
-        // A model chosen before CometAPI was fixed doesn't count.
+        // A chosen model CometAPI no longer offers gives way to the default.
         h.app.settings.set("qwen3.5-35b-a3b", forKey: "cometAPIPreferredModel")
         try await withComet { _ in
             #expect(CometAPIToken.read(in: AppLibrary.current.url) == "sk-test-neutral")

@@ -47,6 +47,7 @@ flowchart LR
 | `Core/AppLibrary.swift` | Bibliotheken: Ort, Einstellungen (`Einstellungen.plist`), Liste der zuletzt geöffneten |
 | `Core/LibraryVault.swift`, `App/VaultPrompt.swift`, `LibrarySession` (Abschnitt Tresor) | Tresor: AES-256-Disk-Image über `hdiutil`, Schlüssel per PBKDF2 aus dem Passwort, Einbinden/Aushängen, geprüftes Kopieren mit `ditto`; Passwortdialoge; Verschlüsseln, Sicherung, Passwort ändern, unverschlüsselte Kopie |
 | `Core/LLMClient.swift` | LM Studio / Kapitsa / CometAPI: Modelle, Streaming, Werkzeuge, JSON-Schema |
+| `Core/CometCatalog.swift` | CometAPI-Modelle: IDs aus `/v1/models`, Name, Anbieter, Kontext und Preis aus dem öffentlichen Katalog `/api/models`; nur Chat-Modelle, Standard Qwen 3.5 27B zuerst; 15 Minuten zwischengespeichert |
 | `Core/CometAPIToken.swift`, `Core/FinanceFirewall.swift` | CometAPI-Schlüssel in `cometapi.token` (0600, nie in Git); Finanzsperre, solange CometAPI die Quelle ist |
 | `Core/StreamRound.swift` | liest eine gestreamte Antwort abseits des Main Threads; die Ansicht bekommt höchstens alle 50 ms den neuesten Stand |
 | `Core/Documents/` | Dokumente als Chat-Anhang: `DocumentStore` (Import, Ablage), `PDFReader` (Seiten, Texterkennung, Abbildungen), `DocumentPrompt` (Text fürs Modell, Platzhalter, Kürzen) |

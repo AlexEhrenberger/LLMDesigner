@@ -8,8 +8,9 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     /// Kapitsa: runs Qwen 3.5 on Apple silicon especially fast, but only the one model it was started with
     /// (`kapitsa serve --model …`) and with the context it was started with.
     case kapitsa
-    /// CometAPI: a service on the internet (OpenAI-compatible) that runs larger models, here Qwen 3.5 27B. Whatever
-    /// a model reads leaves this Mac, so FinanceStudio is shut while it is the source (`FinanceFirewall`).
+    /// CometAPI: a service on the internet (OpenAI-compatible) with the models of many makers; Qwen 3.5 27B unless
+    /// another is chosen. Whatever a model reads leaves this Mac, so FinanceStudio is shut while it is the source
+    /// (`FinanceFirewall`).
     case cometAPI
 
     var id: String { rawValue }
@@ -47,9 +48,15 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     /// The key lives in a file of its own, out of Git (`CometAPIToken`), not in the settings.
     var keepsTokenInFile: Bool { self == .cometAPI }
 
-    /// The one model this source always answers with, whatever a chat, run or caller asks for: CometAPI is Qwen 3.5
-    /// 27B and nothing else (the person's decision, 2026-11-21).
-    var fixedModel: String? { self == .cometAPI ? "qwen3.5-27b" : nil }
+    /// The model this source answers with until another is chosen, and the one always offered first: at CometAPI
+    /// Qwen 3.5 27B (the person's decision; until 2026-12-02 it was the only one).
+    var defaultModel: String? { self == .cometAPI ? "qwen3.5-27b" : nil }
+
+    /// Qwen's thinking switch as a field of its own (`enable_thinking`, as in Alibaba's API). Only Qwen models at
+    /// CometAPI get it; for other makers' models the field would go to a server that doesn't know it.
+    func sendsThinkingField(for model: String) -> Bool {
+        self == .cometAPI && model.lowercased().contains("qwen")
+    }
 }
 
 struct LMModel: Identifiable, Hashable, Decodable, Sendable {
@@ -63,15 +70,20 @@ struct LMModel: Identifiable, Hashable, Decodable, Sendable {
     var maxContextLength: Int?
     var loadedContextLength: Int?
     var capabilities: [String]?
-    /// Set for Kapitsa (see `workingContextLength`).
+    /// Set for Kapitsa and CometAPI (see `workingContextLength`).
     var contextBudget: Int?
+    /// A readable name where the server gives one (CometAPI's catalog); otherwise the id is shown.
+    var title: String?
+    /// What it costs (CometAPI's catalog).
+    var price: ModelPrice?
 
     /// Kapitsa holds 120K or more per conversation, but on a 16 GB Mac it reads a long prompt at only about 150 tokens
     /// per second; what the app fills in by itself stays within this, as with LM Studio.
     static let kapitsaContextBudget = 32_768
 
-    /// CometAPI doesn't say how much context a model has; Qwen 3.5 holds 256K. Every token is paid for, so what the
-    /// app fills in by itself stays at the budget of the local sources.
+    /// CometAPI says how much context a model has only for some models in its catalog; this is assumed for the others
+    /// (Qwen 3.5 holds 256K). Every token is paid for, so what the app fills in by itself stays at the budget of the
+    /// local sources.
     static let cometContextLength = 131_072
     static let cometContextBudget = 32_768
 
@@ -88,7 +100,7 @@ struct LMModel: Identifiable, Hashable, Decodable, Sendable {
     var thinksOnThinkToken: Bool {
         arch == "gemma4" || id.lowercased().contains("gemma-4") || id.lowercased().contains("gemma4")
     }
-    var displayName: String { id.split(separator: "/").last.map(String.init) ?? id }
+    var displayName: String { title ?? id.split(separator: "/").last.map(String.init) ?? id }
     /// What the app fills in by itself (search results, memories, document excerpts, prompt warnings): the loaded
     /// context, or the smaller budget where reading the whole of it would take minutes.
     var workingContextLength: Int? {
@@ -250,9 +262,10 @@ struct LLMClient: Sendable {
         return baseURL.port.map { "\(host):\($0)" } ?? host
     }
 
-    func fetchModels() async throws -> [LMModel] {
+    /// `force` lists CometAPI's models anew instead of from the cache.
+    func fetchModels(force: Bool = false) async throws -> [LMModel] {
         if provider == .kapitsa { return try await fetchKapitsaModels() }
-        if provider == .cometAPI { return try await fetchCometModels() }
+        if provider == .cometAPI { return try await fetchCometModels(force: force) }
         do {
             return try await fetchModelList(path: "api/v0/models")
         } catch LLMError.http(_, let status, _) where status == 404 {
@@ -294,13 +307,12 @@ struct LLMClient: Sendable {
             let temperature: Double?
             let tools: [ToolDefinition]?
             let chat_template_kwargs: TemplateOptions?
-            /// Qwen's switch where the server takes it as a field of its own (CometAPI, like Alibaba's API).
+            /// Qwen's switch where the server takes it as a field of its own (`LLMProvider.sendsThinkingField`).
             let enable_thinking: Bool?
             let stream = true
             let stream_options = StreamOptions()
         }
 
-        let model = provider.fixedModel ?? model
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -308,7 +320,7 @@ struct LLMClient: Sendable {
                     let body = try Self.requestBody(Body(
                         model: model, messages: messages, temperature: temperature, tools: tools,
                         chat_template_kwargs: templateOptions(thinking: thinking),
-                        enable_thinking: provider == .cometAPI ? thinking : nil
+                        enable_thinking: provider.sendsThinkingField(for: model) ? thinking : nil
                     ))
                     // Long idle timeout: LM Studio may load the model just-in-time before the first token.
                     let request = makeRequest("v1/chat/completions", method: "POST", body: body, timeout: 600)
@@ -386,7 +398,6 @@ struct LLMClient: Sendable {
         orderedSchema: (name: String, json: String)? = nil
     ) async throws -> String {
         if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: nil) }
-        let model = provider.fixedModel ?? model
         // Where the server can't hold the model to a schema, the schema goes into the prompt instead.
         let promptSchema = provider.constrainsToSchema ? nil : orderedSchema?.json ?? jsonSchema.flatMap { schema in
             (try? JSONSerialization.data(withJSONObject: schema.schema, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) }
@@ -401,7 +412,7 @@ struct LLMClient: Sendable {
             "stream": false,
         ]
         if provider == .kapitsa { body["chat_template_kwargs"] = ["enable_thinking": false] }
-        if provider == .cometAPI { body["enable_thinking"] = false }
+        if provider.sendsThinkingField(for: model) { body["enable_thinking"] = false }
         // A schema given as JSON text keeps the order of its properties, which the model then writes in.
         let placeholder = "__ordered_schema__"
         if provider.constrainsToSchema, let schema = jsonSchema.map({ ($0.name, $0.schema as Any) }) ?? orderedSchema.map({ ($0.name, placeholder as Any) }) {
@@ -589,34 +600,37 @@ struct LLMClient: Sendable {
 
     // MARK: - CometAPI
 
-    /// CometAPI lists several hundred models of many makers; offered are the Qwen models, with the chosen one first.
-    /// The list also tells whether the key is valid.
-    private func fetchCometModels() async throws -> [LMModel] {
-        guard apiKey != nil else {
+    /// The chat models of CometAPI (`CometCatalog`), from the cache unless `force`. The list also tells whether the
+    /// key is valid; the catalog only adds names and prices, and without it the models are still offered.
+    private func fetchCometModels(force: Bool) async throws -> [LMModel] {
+        guard let apiKey else {
             throw LLMError.server("Kein CometAPI-Schlüssel. Trage ihn in den Einstellungen unter „Sprachmodelle“ ein.")
         }
-        struct Entry: Decodable { let id: String }
-        struct ListResponse: Decodable { let data: [Entry] }
-        let (data, response) = try await URLSession.shared.data(for: makeRequest("v1/models", timeout: 15))
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
+        // The key only as a hash in memory, never as text in the cache.
+        let cacheKey = "\(baseURL.absoluteString)|\(apiKey.hashValue)"
+        return try await CometModelCache.shared.models(for: cacheKey, force: force) {
+            struct ListResponse: Decodable { let data: [Lossy<CometCatalog.ListedModel>] }
+            async let catalog = fetchCometCatalog()
+            let (data, response) = try await URLSession.shared.data(for: makeRequest("v1/models", timeout: 15))
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
+            }
+            let listed = (try? JSONDecoder().decode(ListResponse.self, from: data).data.compactMap(\.value)) ?? []
+            return CometCatalog.models(listed: listed, catalog: await catalog)
         }
-        let ids = (try? JSONDecoder().decode(ListResponse.self, from: data).data.map(\.id)) ?? []
-        return try Self.cometModels(from: ids)
     }
 
-    /// Only the fixed model, never the several hundred others CometAPI offers. A list that doesn't name it says the
-    /// model is gone; one that can't be read says nothing, and the chat tries.
-    static func cometModels(from ids: [String]) throws -> [LMModel] {
-        let fixed = LLMProvider.cometAPI.fixedModel ?? ""
-        guard ids.isEmpty || ids.contains(fixed) else {
-            throw LLMError.server("CometAPI bietet „\(fixed)“ nicht mehr an.")
-        }
-        return [LMModel(
-            id: fixed, type: "vlm", publisher: "CometAPI", state: "loaded",
-            maxContextLength: LMModel.cometContextLength, loadedContextLength: LMModel.cometContextLength,
-            capabilities: ["tool_use"], contextBudget: LMModel.cometContextBudget
-        )]
+    /// The public catalog, without the key (it needs none, and so the key goes nowhere it isn't needed). Empty if it
+    /// can't be had.
+    private func fetchCometCatalog() async -> [CometCatalog.Entry] {
+        struct Reply: Decodable { let data: [Lossy<CometCatalog.Entry>] }
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/models"))
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+              let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return [] }
+        return reply.data.compactMap(\.value)
     }
 
     // MARK: - Private

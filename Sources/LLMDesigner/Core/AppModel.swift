@@ -175,7 +175,7 @@ final class AppModel {
             explicitModelChoice = false
             endpoint = settings.string(forKey: Keys.endpoint(of: provider)) ?? provider.defaultEndpoint
             apiKey = Self.storedKey(of: provider, in: settings)
-            preferredModelId = provider.fixedModel ?? settings.string(forKey: Keys.preferredModel(of: provider))
+            preferredModelId = settings.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
             setConnection(.connecting)
             scheduleRefresh()
         }
@@ -790,7 +790,7 @@ final class AppModel {
         speechRate = defaults.object(forKey: Keys.speechRate) as? Double ?? 0.5
         conversationPause = defaults.object(forKey: Keys.conversationPause) as? Double ?? Self.defaultConversationPause
         webReaderFallback = defaults.object(forKey: Keys.webReaderFallback) as? Bool ?? true
-        preferredModelId = provider.fixedModel ?? defaults.string(forKey: Keys.preferredModel(of: provider))
+        preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
         newChatThinking = defaults.bool(forKey: Keys.thinkingDefault)
         newChatMemory = defaults.string(forKey: Keys.memoryDefault).map(MemoryLevel.init(stored:)) ?? .off
         newChatContextLength = (defaults.object(forKey: Keys.contextDefault) as? Int).flatMap { ContextChoice.lengths.contains($0) ? $0 : nil }
@@ -1089,13 +1089,14 @@ final class AppModel {
 
     // MARK: Model server
 
-    func refreshModels() async {
+    /// `force` asks CometAPI anew instead of taking its list from the cache (the picker's "Aktualisieren").
+    func refreshModels(force: Bool = false) async {
         guard let client else {
             setConnection(.failed("Ungültiger Endpoint: \(endpoint)"))
             return
         }
         do {
-            let list = try await client.fetchModels()
+            let list = try await client.fetchModels(force: force)
             // The source was switched while the list was on its way.
             guard client.provider == provider else { return }
             if list != models { models = list }
@@ -1122,7 +1123,8 @@ final class AppModel {
     }
 
     /// Falls back to a loaded model unless the user deliberately picked one that LM Studio loads on demand.
-    /// Kapitsa lists only the model it runs, so the choice follows it.
+    /// Kapitsa lists only the model it runs, so the choice follows it. CometAPI lists its default first, so a model it
+    /// no longer offers gives way to Qwen 3.5 27B.
     private func ensureModelSelection() {
         let preferred = preferredModelId.flatMap { id in chatModels.first { $0.id == id } }
         if let preferred, preferred.isLoaded || explicitModelChoice { return }

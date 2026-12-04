@@ -231,7 +231,7 @@ struct SettingsView: View {
         case .connecting: "Verbinde…"
         case .connected:
             if app.provider == .cometAPI {
-                "Verbunden · \(LLMProvider.cometAPI.fixedModel ?? "")"
+                "Verbunden · \(app.currentModel?.displayName ?? CometCatalog.defaultTitle), \(app.chatModels.count) Chat-Modelle"
             } else if app.provider == .kapitsa {
                 app.loadedModels.first.map { "Verbunden · \($0.displayName), \(LMModel.formatTokens($0.loadedContextLength ?? 0)) Kontext" }
                     ?? "Verbunden · kein aktives Modell"
@@ -249,7 +249,7 @@ struct SettingsView: View {
         case .kapitsa:
             "Kapitsa führt Qwen 3.5 auf Apple Silicon besonders schnell aus, im Terminal gestartet mit „kapitsa serve --model 9b“. Es stellt genau das Modell bereit, mit dem es gestartet wurde, mit dessen Kontextlänge; der Denkmodus lässt sich pro Chat ein- und ausschalten. Ein Token ist nur nötig, wenn Kapitsa mit --api-key läuft. Adresse, Token und gewähltes Modell merkt sich jede Quelle für sich."
         case .cometAPI:
-            "CometAPI ist ein Dienst im Internet: Alles, was ein Modell liest, verlässt diesen Mac, und jedes Token kostet. Die App spricht dort immer Qwen 3.5 27B an (qwen3.5-27b), kein anderes Modell. Der Schlüssel liegt in der Bibliothek in der Datei „\(CometAPIToken.fileName)“, nur für dich lesbar und von Git ausgenommen, nie in den Einstellungen. Solange CometAPI die Quelle ist, ist das FinanceStudio für alle Modelle gesperrt: keine Finanz-Werkzeuge, keine Chats mit Finanzergebnissen, keine Bildschirmfotos davon."
+            "CometAPI ist ein Dienst im Internet: Alles, was ein Modell liest, verlässt diesen Mac, und jedes Token kostet. Standard ist Qwen 3.5 27B (qwen3.5-27b); jedes andere Chat-Modell von CometAPI lässt sich unten links in der Seitenleiste wählen, mit dem Preis aus dem öffentlichen Katalog. Der Schlüssel liegt in der Bibliothek in der Datei „\(CometAPIToken.fileName)“, nur für dich lesbar und von Git ausgenommen, nie in den Einstellungen. Solange CometAPI die Quelle ist, ist das FinanceStudio für alle Modelle gesperrt: keine Finanz-Werkzeuge, keine Chats mit Finanzergebnissen, keine Bildschirmfotos davon."
         }
     }
 }

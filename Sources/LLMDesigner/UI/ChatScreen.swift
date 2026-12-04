@@ -532,7 +532,7 @@ private struct EmptyChatView: View {
         } else if app.connection == .connected {
             Text(app.provider == .kapitsa
                  ? "Kapitsa meldet kein aktives Modell."
-                 : app.provider == .cometAPI ? "CometAPI meldet Qwen 3.5 27B nicht." : "Lade ein Modell in LM Studio, um loszulegen.")
+                 : app.provider == .cometAPI ? "CometAPI meldet keine Chat-Modelle." : "Lade ein Modell in LM Studio, um loszulegen.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textSecondary)
         }
@@ -545,6 +545,9 @@ private struct EmptyChatView: View {
             parts.append("\(LMModel.formatTokens(context)) Kontext")
         }
         if !model.isLoaded { parts.append("wird beim Senden geladen") }
+        if let price = model.price, let label = price.label {
+            parts.append(price.input != nil ? "\(label) je 1 Mio. Tokens" : label)
+        }
         return parts.joined(separator: " · ")
     }
 }
