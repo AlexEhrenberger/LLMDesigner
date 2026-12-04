@@ -398,8 +398,8 @@ private struct WriterTopBar: View {
                     app.toggleOutlinePanel()
                 }
             }
-            IconButton(systemName: "xmark", help: "Writer Studio schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
-                withAnimation(.easeInOut(duration: 0.3)) { app.closeDocument() }
+            IconButton(systemName: "xmark", help: "Writer Studio schließen und zur Startseite", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                withAnimation(.easeInOut(duration: 0.3)) { app.goHome() }
             }
         }
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)

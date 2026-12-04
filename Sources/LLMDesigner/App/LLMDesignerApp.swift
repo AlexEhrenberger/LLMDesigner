@@ -197,6 +197,11 @@ struct AppCommands: Commands {
         CommandGroup(before: .toolbar) {
             Button(app.isSidebarShown ? "Seitenleiste ausblenden" : "Seitenleiste einblenden") { app.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: [.control, .command])
+            // From a chat or the empty chat page the start page is otherwise only reached through an application's
+            // cross. Off while it shows: going there again would reset the options set for the new chat.
+            Button("Startseite") { withAnimation(.easeInOut(duration: 0.25)) { app.goHome() } }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(app.isHomeShown)
             Button("Chats") { app.showChats() }
                 .keyboardShortcut("1")
             Button("Skills") { app.showSkills() }

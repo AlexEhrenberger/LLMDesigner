@@ -61,8 +61,11 @@ private struct PodcastTopBar: View {
                 app.newPodcast()
             }
             PowerButton()
-            IconButton(systemName: "xmark", help: "PodcastStudio schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
-                withAnimation(.easeInOut(duration: 0.25)) { app.closePodcastStudio() }
+            IconButton(systemName: "xmark", help: "PodcastStudio schließen und zur Startseite", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    app.closePodcastStudio()
+                    app.goHome()
+                }
             }
         }
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)

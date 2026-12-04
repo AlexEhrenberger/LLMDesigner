@@ -218,6 +218,16 @@ llmd agents halt --halted true
 llmd agents plan --description "Jeden Freitag um 17 Uhr einen Wochenrückblick aus meinen Notes"
 ```
 
+## Startseite
+
+`view.home` schließt, was offen ist, und zeigt die Startseite, wie das X einer Applikation. `view.recent.list` liest die Liste „Zuletzt geöffnet“ (Nummer, Art, ID, heutiger Name, Applikation, Zeitpunkt); steht darin ein fremdes Dokument, zählt der Aufruf als Lesen von Fremdem. `view.recent.open` öffnet einen Eintrag über `--index` oder `--id` (bei Studios ohne Einträge die Art, etwa `git`); ein Konto ist gesperrt, solange CometAPI die Quelle ist. `view.recent.clear` leert nur die Liste und lässt sich mit `writer.edit.undo` zurücknehmen.
+
+```bash
+llmd view home
+llmd view recent list --limit 5
+llmd view recent open --index 1
+```
+
 ## MCP
 
 `llmd mcp` ist ein stdio-Server nach Spezifikation 2026-07-28 und versteht auch das ältere `initialize`.

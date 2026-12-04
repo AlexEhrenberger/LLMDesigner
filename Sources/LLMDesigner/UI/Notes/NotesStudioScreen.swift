@@ -144,8 +144,11 @@ private struct NotesTopBar: View {
                 app.newNoteInSidebar()
             }
             PowerButton()
-            IconButton(systemName: "xmark", help: "Notes schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
-                withAnimation(.easeInOut(duration: 0.25)) { app.closeNotesStudio() }
+            IconButton(systemName: "xmark", help: "Notes schließen und zur Startseite", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    app.closeNotesStudio()
+                    app.goHome()
+                }
             }
         }
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)

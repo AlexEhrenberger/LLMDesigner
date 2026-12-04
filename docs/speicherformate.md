@@ -52,6 +52,8 @@ Eine **verschlüsselte Bibliothek** (Tresor) liegt in einem Paket `Name.llmdtres
 
 `SidebarStacks.json` gehört zum automatischen Stapeln (Einstellung `sidebarArrangement` = `date` oder `stacks`, `sidebarStackMode` = `topics`, `types` oder `relevance`): `topics` sind die Themenstapel des Modells (`id`, `name`, `itemIDs`), `tidiedAt` das letzte Aufräumen, `expanded` die offenen Stapel, `activity` je Chat oder Dokument die Tage (`yyyy-MM-dd`), an denen es geöffnet wurde, höchstens 60 Tage zurück. Inhalte stehen darin nicht.
 
+Die **Startseite** merkt sich in `Einstellungen.plist` unter `zuletztGeoeffnet`, was zuletzt offen war: eine Liste, das Neueste zuerst, höchstens 30 Einträge. Jeder Eintrag ist ein Dictionary mit `art`, `zeit` (Datum) und, wo es um ein einzelnes Ding geht, `id` (UUID). `art` ist `dokument` (Dokument oder Präsentation; was davon, steht im Dokument), `note`, `recherche`, `podcast`, `projekt`, `romanwelt`, `kalender`, `adressbuch`, `lernstudio`, `konto`, `citation`, `data`, `git` oder `agenten`. Ohne `id` steht ein Eintrag für ein Studio oder dessen Übersicht. Gelesen wird nachsichtig: Unbekannte Arten, kaputte IDs und doppelte Einträge fallen weg. Namen stehen nicht darin; die Startseite liest sie beim Zeichnen aus den Dingen selbst.
+
 ### Anhänge in Chats
 
 `Attachments/` enthält die Bilder der Chats (`‹uuid›.jpg`, höchstens 1600 px) und die angehängten Dokumente. Eine Nachricht nennt sie in `images` und `documents` (beide optional; alte Chats bleiben lesbar). Zu einem Dokument gehören drei Arten von Dateien:
