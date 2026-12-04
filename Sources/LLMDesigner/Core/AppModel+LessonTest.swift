@@ -119,7 +119,9 @@ extension AppModel {
         if session.items.count < session.planned, lessonTests.generationTasks[sessionID] == nil {
             lessonTests.generating.insert(sessionID)
             lessonTests.errors[sessionID] = nil
-            lessonTests.generationTasks[sessionID] = Task { [weak self] in
+            let lessonTitle = session.lesson.flatMap { learning.course(courseID)?.lesson($0)?.displayTitle } ?? "Lektion"
+            lessonTests.generationTasks[sessionID] = aiTask("Testfragen zu „\(lessonTitle)“", symbol: "checklist",
+                                                            open: { [weak self] in self?.openLearningStudio() }) { [weak self] in
                 await self?.writeTestQuestions(courseID: courseID, sessionID: sessionID)
                 self?.lessonTests.generating.remove(sessionID)
                 self?.lessonTests.generationTasks[sessionID] = nil
@@ -223,7 +225,8 @@ extension AppModel {
     /// Grades the open answers still waiting, one after another, after whatever is being graded now.
     func gradeTestAnswers(courseID: UUID, sessionID: UUID) {
         let previous = lessonTests.gradingTask
-        lessonTests.gradingTask = Task { [weak self] in
+        lessonTests.gradingTask = aiTask("Testantworten bewerten", symbol: "checkmark.seal",
+                                         open: { [weak self] in self?.openLearningStudio() }) { [weak self] in
             await previous?.value
             await self?.gradeWaiting(courseID: courseID, sessionID: sessionID)
         }

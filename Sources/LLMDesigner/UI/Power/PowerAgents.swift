@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// AgentSteps in the power access: what the agents do now (status, question, log as a terminal) and the chat for a
-/// new task, beside whatever is open in the main area.
+/// AgentSteps in the power access: what the agents do now (the start page's terminal with the mascot, questions,
+/// the run's steps, the log) and the chat for a new task, beside whatever is open in the main area.
 struct PowerAgents: View {
     @Environment(AppModel.self) private var app
     @State private var showsChat = false
@@ -34,6 +34,8 @@ struct PowerAgents: View {
                         }
                     }
                 }
+                // The same terminal as on the start page: every model at work, what waits, and pause and stop.
+                AgentsTerminal(compact: true)
                 if let run = center.activeRun {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(run.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
@@ -42,8 +44,6 @@ struct PowerAgents: View {
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ink.opacity(0.035)))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border))
-                } else {
-                    nextLine
                 }
             }
             .padding(.horizontal, 10)
@@ -60,24 +60,6 @@ struct PowerAgents: View {
             }
             footer
         }
-    }
-
-    private var nextLine: some View {
-        let center = app.agents
-        return HStack(spacing: 6) {
-            Image(systemName: "checkmark.seal").foregroundStyle(Theme.textTertiary)
-            if let next = center.nextScheduled() {
-                Text("Kein Agent arbeitet. Als Nächstes: „\(next.task.title)“ \(next.date.formatted(.relative(presentation: .named)))")
-            } else if !center.queued.isEmpty {
-                Text("\(center.queued.count) Lauf wartet.")
-            } else {
-                Text("Kein Agent arbeitet gerade.")
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.system(size: 11.5))
-        .foregroundStyle(Theme.textSecondary)
-        .lineLimit(2)
     }
 
     private var footer: some View {

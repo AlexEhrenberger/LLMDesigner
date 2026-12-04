@@ -297,7 +297,11 @@ struct CourseMaterialTab: View {
         errors[key] = nil
         Task {
             do {
-                try await work()
+                // Through the gate: while agents work, the person decides whether this waits for them.
+                let title = status.replacingOccurrences(of: " …", with: "")
+                _ = try await app.gateAI(AIInput(text: title, title: title, symbol: StudioApplication.learning.symbol, origin: .learning)) {
+                    try await work()
+                }
             } catch {
                 errors[key] = error.localizedDescription
             }

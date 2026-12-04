@@ -261,7 +261,7 @@ extension AppModel {
             messages: PodcastPrompts.castMessages(question: question.isEmpty ? podcast.displayTitle : question,
                                                   references: podcastReferenceText(podcast.references, limit: 3_000),
                                                   research: podcast.research.notes, tone: podcast.tone, language: podcast.language, count: min(4, max(2, count))),
-            temperature: 0.7, maxTokens: 1_500, orderedSchema: ("besetzung", PodcastPrompts.castSchema)
+            temperature: 0.7, maxTokens: 1_500, orderedSchema: ("besetzung", PodcastPrompts.castSchema), purpose: "Teilnehmer vorschlagen"
         )
         let cast = try JSONDecoder().decode(PodcastPrompts.Cast.self, from: Data(ContentAnalysisBuilder.jsonObject(in: answer).utf8))
         let people = PodcastPrompts.participants(from: cast, voices: podcastVoices.map(\.id))
@@ -320,7 +320,10 @@ extension AppModel {
         guard podcasts.podcast(id) != nil else { return runNextPodcast() }
         runningPodcastID = id
         let start = podcastStarts.removeValue(forKey: id) ?? .resume
-        podcastTask = Task { [weak self] in
+        let title = podcasts.podcast(id)?.displayTitle ?? "Podcast"
+        podcastTask = aiTask("Podcast „\(title)“", symbol: StudioApplication.podcast.symbol,
+                             stop: { [weak self] in self?.stopPodcast(id) },
+                             open: { [weak self] in self?.openPodcastStudio(showing: id) }) { [weak self] in
             await self?.producePodcast(id, from: start)
             guard let self else { return }
             self.runningPodcastID = nil
@@ -334,6 +337,7 @@ extension AppModel {
         progress.fraction = min(1, max(0, fraction))
         progress.detail = detail
         podcastProgress[id] = progress
+        noteAI(detail)
     }
 
     private func producePodcast(_ id: UUID, from start: PodcastStart) async {

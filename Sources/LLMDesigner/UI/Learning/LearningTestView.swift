@@ -149,7 +149,7 @@ struct TestRunView: View {
                             Button("Erneut versuchen") {
                                 error = nil
                                 tests.errors[sessionID] = nil
-                                app.continueLessonTest(courseID: courseID, sessionID: sessionID)
+                                app.askContinueLessonTest(courseID: courseID, sessionID: sessionID)
                             }
                             .buttonStyle(.borderless)
                         }

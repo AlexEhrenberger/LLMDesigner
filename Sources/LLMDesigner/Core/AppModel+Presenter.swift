@@ -411,7 +411,7 @@ extension AppModel {
                     description: request.description, presentationTitle: document.displayTitle, role: role, tone: request.tone, style: request.style
                 ),
                 temperature: 0.7,
-                maxTokens: 1200
+                maxTokens: 1200, purpose: "Folienhintergründe gestalten"
             )
             // Qwen-Image paints any writing the prompt hints at, which would clash with the slide's own text.
             let prompt = PresenterPrompts.textFreeBackgroundPrompt(try ImagePromptBuilder.parse(answer).prompt)
@@ -460,7 +460,8 @@ extension AppModel {
         guard notesTask == nil, !notesQueue.isEmpty else { return }
         notesWorker += 1
         let number = notesWorker
-        notesTask = Task { [weak self] in
+        notesTask = aiTask("Moderatorenkarten schreiben", symbol: "rectangle.and.text.magnifyingglass",
+                           stop: { [weak self] in self?.cancelSpeakerNotes() }) { [weak self] in
             while true {
                 guard let self, self.notesWorker == number, !Task.isCancelled, !self.notesQueue.isEmpty else { break }
                 let job = self.notesQueue.removeFirst()
@@ -516,7 +517,7 @@ extension AppModel {
             model: model,
             messages: PresenterPrompts.notesMessages(deck: deck, title: document.displayTitle, slideIndex: index, source: deckSources[slideID]),
             temperature: 0.7,
-            maxTokens: 1500
+            maxTokens: 1500, purpose: "Moderatorenkarte schreiben"
         )
         // Stopped while the answer came: nothing is written.
         try Task.checkCancellation()

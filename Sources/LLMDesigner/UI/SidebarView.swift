@@ -438,7 +438,7 @@ private struct ChatList: View {
                 if item.phase.isRunning || app.research.queue.contains(item.id) {
                     Button("Anhalten", systemImage: "stop.circle") { app.stopResearch(item.id) }
                 } else if item.phase != .fertig, !item.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button(item.nodes.isEmpty ? "Starten" : "Fortsetzen", systemImage: "play.circle") { app.startResearch(item.id) }
+                    Button(item.nodes.isEmpty ? "Starten" : "Fortsetzen", systemImage: "play.circle") { app.askStartResearch(item.id) }
                 }
                 if !item.report.isEmpty {
                     Button("Bericht öffnen", systemImage: "doc.text") {
@@ -481,7 +481,7 @@ private struct ChatList: View {
                 if podcast.phase.isRunning {
                     Button("Anhalten", systemImage: "stop.circle") { app.stopPodcast(podcast.id) }
                 } else if podcast.startProblem == nil, !app.isPodcastAudioCurrent(podcast) {
-                    Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen", systemImage: "play.circle") { app.startPodcast(podcast.id) }
+                    Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen", systemImage: "play.circle") { app.askStartPodcast(podcast.id) }
                 }
                 if app.podcastAudioURL(podcast.id) != nil {
                     Button("Audio exportieren …", systemImage: "square.and.arrow.up") { app.exportPodcastWithPanel(podcast.id) }

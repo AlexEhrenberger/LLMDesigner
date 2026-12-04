@@ -126,7 +126,7 @@ Ohne Git läuft eine Aufgabe ohne Branch; Zurücknehmen geht dann nicht.
 
 ## 8. Actions
 
-`agents.status`, `agents.catalog`, `agents.task.list|read|create|update|delete`, `agents.step.add|remove|move`, `agents.schedule.set`, `agents.run.start|list|read|pause|resume|cancel|undo`, `agents.approvals.list` (nur lesen), `agents.halt`, `agents.plan` (Entwurf, legt nichts an). MCP-Profil `agents`.
+`agents.status`, `agents.catalog`, `agents.task.list|read|create|update|delete`, `agents.step.add|remove|move`, `agents.schedule.set`, `agents.run.start|list|read|pause|resume|cancel|undo`, `agents.approvals.list` (nur lesen), `agents.halt`, `agents.plan` (Entwurf, legt nichts an), `agents.activity.list|pause|resume|stop` (jede Anfrage an ein Modell als Agent). MCP-Profil `agents`.
 
 ## 9. Fortschritt
 
@@ -138,5 +138,6 @@ Ohne Git läuft eine Aufgabe ohne Branch; Zurücknehmen geht dann nicht.
 | KI-Schritte für Qwen 9B, Textaufrufe, Planungs-Chat | fertig, mit `FakeLLMServer` getestet und mit echtem Qwen 3.5 9B geprobt (siehe 5) | 15.11.2026 |
 | Dashboard, Baukasten, Terminal, Power-Reiter | gebaut, als Bild geprüft (offscreen gerendert); nicht von Hand geklickt | 15.11.2026 |
 | 21 Actions mit Tests über die Registry | fertig; `llmd agents …` gegen die laufende App geprobt | 15.11.2026 |
+| Jede Anfrage an ein Modell als Agent (`AIActivity`): AgentSteps „KI arbeitet“, Terminal mit Avatar auf der Startseite, Pause und Stopp, `agents.activity.*` | fertig, getestet (`AIActivityTests`); in der laufenden App mit Kapitsa geklickt: Pause, Fortsetzen, Mülleimer, Einklappen, „In AgentSteps zeigen“ | 04.12.2026 |
 
 **Offen:** Klicktest der Oberfläche in der laufenden App; Probe über LM Studio (Kapitsa ist geprobt); Chat-Läufe mit Werkzeugen als Lauf im Dashboard (E1.2 für Chat und MCP); eine Modell-Warteschlange für alle Modellaufrufe (E1.1); Frage als Karte im auslösenden Chat.

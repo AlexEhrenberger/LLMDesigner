@@ -94,7 +94,7 @@ struct AgentChatView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .lineLimit(1...6)
-                .onSubmit { app.sendAgentChat() }
+                .onSubmit { app.askAgentChat() }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.elevated))
@@ -105,7 +105,7 @@ struct AgentChatView: View {
                     chat.isWorking = false
                 }
             } else {
-                IconButton(systemName: "arrow.up.circle.fill", help: "Senden (↩)", size: 18, frameSize: 30) { app.sendAgentChat() }
+                IconButton(systemName: "arrow.up.circle.fill", help: "Senden (↩)", size: 18, frameSize: 30) { app.askAgentChat() }
                     .disabled(chat.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             if !chat.messages.isEmpty {

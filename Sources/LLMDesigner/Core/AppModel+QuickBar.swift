@@ -186,7 +186,7 @@ extension AppModel {
             quickBar.chatID = chat.id
             chatID = chat.id
         }
-        ask(text, images: [], in: chatID, model: modelId)
+        ask(text, images: [], in: chatID, model: modelId, from: .quickBar)
     }
 
     func stopQuickBar() {

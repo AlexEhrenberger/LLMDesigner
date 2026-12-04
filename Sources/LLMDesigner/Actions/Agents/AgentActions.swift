@@ -825,7 +825,7 @@ struct AgentsPlanAction: LLMDAction {
             ChatPayloadMessage(role: "system", content: AgentPlanner.systemPrompt(draft: nil, status: app.agentStatusLine)),
             ChatPayloadMessage(role: "user", content: args.description),
         ]
-        let raw = try await client.complete(model: model.id, messages: messages, temperature: 0.3, maxTokens: 2_500, orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON))
+        let raw = try await client.complete(model: model.id, messages: messages, temperature: 0.3, maxTokens: 2_500, orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON), purpose: "Aufgabe planen (agents.plan)")
         let reply = AgentPlanner.parse(raw, previous: nil)
         let draft = AgentPlanner.applyWords(reply.draft, personTexts: [args.description])
         return Output(answer: reply.text, draft: draft.map {

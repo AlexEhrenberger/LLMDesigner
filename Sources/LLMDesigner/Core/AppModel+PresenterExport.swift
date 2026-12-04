@@ -115,7 +115,8 @@ extension AppModel {
             return
         }
         handoutGeneration = HandoutGeneration(documentID: id, phase: .writing(done: 0, total: sections.count))
-        handoutTask = Task { [weak self] in
+        handoutTask = aiTask("Handout „\(presentationTitle)“ ausformulieren", symbol: "doc.richtext",
+                             stop: { [weak self] in self?.stopHandoutGeneration() }) { [weak self] in
             var skipped = 0
             for (index, section) in sections.enumerated() {
                 guard let self, !Task.isCancelled else { break }

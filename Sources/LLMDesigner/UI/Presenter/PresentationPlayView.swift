@@ -231,7 +231,7 @@ private struct NotesPrompter: View {
                         ProgressView().controlSize(.mini)
                     } else {
                         SmallActionButton(title: slide.notes.isEmpty ? "Schreiben lassen" : "Neu", symbol: "sparkles") {
-                            app.writeSpeakerNotes(id, slides: [slide.id])
+                            app.askWriteSpeakerNotes(id, slides: [slide.id])
                         }
                     }
                 }

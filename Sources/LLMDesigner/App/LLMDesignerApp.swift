@@ -292,7 +292,7 @@ struct AppCommands: Commands {
             Button("Generierung stoppen") { app.commandChatID.map(app.stopGeneration(in:)) }
                 .keyboardShortcut(".")
                 .disabled(!(app.commandChatID.map(app.isGenerating) ?? false))
-            Button("Antwort neu generieren") { if let id = app.commandChatID { app.regenerate(id) } }
+            Button("Antwort neu generieren") { if let id = app.commandChatID { app.regenerate(id, from: id == app.miniChat.chatID ? .miniChat : .chat) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(app.commandChatID.map { app.isGenerating($0) || app.chat($0) == nil } ?? true)
             Button(app.isDictating ? "Diktat beenden" : "Diktieren") { app.toggleDictation(intoMiniChat: app.miniChat.isKey) }

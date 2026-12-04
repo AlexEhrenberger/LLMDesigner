@@ -112,7 +112,12 @@ extension AppModel {
         guard agents.activeRunID == nil, !agents.isHalted, !agents.isClosing, let next = agents.queued.first else { return }
         agents.cancelSleep()
         agents.activeRunID = next.id
-        agents.runner = Task { [weak self] in
+        // The run is an agent like every model at work: the start page's terminal pauses and stops it the way
+        // AgentSteps does.
+        agents.runner = aiTask(next.title, symbol: AgentTask.symbol,
+                               stop: { [weak self] in self?.cancelAgentRun(next.id) },
+                               pause: { [weak self] paused in if paused { self?.pauseAgentRun(next.id) } else { self?.resumeAgentRun(next.id) } },
+                               open: { [weak self] in self?.openAgentSteps(.run(next.id)) }, agentRun: next.id) { [weak self] in
             await self?.executeAgentRun(next.id)
             guard let self else { return }
             self.agents.activeRunID = nil
@@ -883,7 +888,19 @@ extension AppModel {
         }
     }
 
+    /// The overview's line in AgentSteps: `agentStatusLine` and, without a run, the models at work for the app.
+    /// The planning prompt keeps `agentStatusLine` alone, so its start stays the same and the planner doesn't count itself.
+    var agentOverviewLine: String {
+        let status = agentStatusLine
+        let jobs = aiActivity.jobs.filter { $0.agentRunID == nil }
+        guard !jobs.isEmpty, agents.activeRun == nil else { return status }
+        let working = jobs.count == 1 ? "1 KI-Agent arbeitet" : "\(jobs.count) KI-Agenten arbeiten"
+        return status == Self.noAgentWorking ? "\(working)." : "\(working); \(status)"
+    }
+
     // MARK: The planning chat
+
+    static let noAgentWorking = "Kein Agent arbeitet gerade."
 
     /// A line about what the agents do, for the planning chat's model.
     var agentStatusLine: String {
@@ -895,7 +912,7 @@ extension AppModel {
         if !agents.queued.isEmpty { parts.append("\(agents.queued.count) in der Warteschlange") }
         if agents.isHalted { parts.append("alle Agenten sind angehalten") }
         if let next = agents.nextScheduled() { parts.append("als Nächstes „\(next.task.title)“ \(next.date.formatted(date: .abbreviated, time: .shortened))") }
-        return parts.isEmpty ? "Kein Agent arbeitet gerade." : parts.joined(separator: "; ")
+        return parts.isEmpty ? Self.noAgentWorking : parts.joined(separator: "; ")
     }
 
     /// The person's message to the planning chat: the model answers with a draft, or with pausing, resuming or
@@ -919,7 +936,7 @@ extension AppModel {
                     messages.append(ChatPayloadMessage(role: entry.role == .person ? "user" : "assistant", content: entry.text))
                 }
                 let raw = try await client.complete(model: model.id, messages: messages, temperature: 0.3, maxTokens: 2_500,
-                                                    orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON))
+                                                    orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON), purpose: "Aufgabe planen (AgentSteps)")
                 try Task.checkCancellation()
                 var reply = AgentPlanner.parse(raw, previous: chat.draft)
                 if reply.intent == .draft {

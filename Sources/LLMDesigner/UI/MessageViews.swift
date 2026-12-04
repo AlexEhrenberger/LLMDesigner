@@ -58,7 +58,7 @@ struct MessageRow: View, Equatable {
                 marks: marks,
                 speech: speech,
                 onRegenerate: {
-                    if let miniChatID { app.regenerate(miniChatID) } else { app.regenerate() }
+                    if let miniChatID { app.regenerate(miniChatID, from: .miniChat) } else { app.regenerate() }
                 },
                 onSpeak: { app.toggleSpeaking(message.id) },
                 onExport: { app.exportAnswer(message.id) },

@@ -224,9 +224,14 @@ enum LLMError: LocalizedError {
     case invalidEndpoint(String)
     case http(LLMProvider, Int, String?)
     case server(String)
+    /// The person stopped the agent the request belonged to (start page, AgentSteps).
+    case stoppedByPerson
 
     var errorDescription: String? {
         switch self {
+        case .stoppedByPerson:
+            return "Von dir gestoppt."
+
         case .invalidEndpoint(let value):
             return "Ungültiger Endpoint: \(value)"
         case .http(let provider, let status, let message):
@@ -243,6 +248,9 @@ struct LLMClient: Sendable {
     let provider: LLMProvider
     let baseURL: URL
     let apiKey: String?
+    /// Where every request reports itself, so it shows as an agent (see `AIActivity`). Set for the app's client; nil
+    /// in tests that talk to a server directly.
+    var activity: AIActivity?
 
     init(provider: LLMProvider, endpoint: String, apiKey: String?) throws {
         self.provider = provider
@@ -298,7 +306,8 @@ struct LLMClient: Sendable {
         messages: [ChatPayloadMessage],
         temperature: Double?,
         tools: [ToolDefinition]? = nil,
-        thinking: Bool = false
+        thinking: Bool = false,
+        purpose: String? = nil
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         struct StreamOptions: Encodable { let include_usage = true }
         struct Body: Encodable {
@@ -313,8 +322,13 @@ struct LLMClient: Sendable {
             let stream_options = StreamOptions()
         }
 
+        let activity = activity
+        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: true)
         return AsyncThrowingStream { continuation in
+            // Created here, the task inherits the caller's job (`AIJobHandle.current`).
             let task = Task {
+                var ticket: AIRequestTicket?
+                var inFlight: UUID?
                 do {
                     if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: tools) }
                     let body = try Self.requestBody(Body(
@@ -322,6 +336,16 @@ struct LLMClient: Sendable {
                         chat_template_kwargs: templateOptions(thinking: thinking),
                         enable_thinking: provider.sendsThinkingField(for: model) ? thinking : nil
                     ))
+                    if let activity {
+                        let begun = await activity.beginRequest(info, in: AIJobHandle.current)
+                        ticket = begun
+                        try await begun.handle.checkpoint()
+                        await begun.setActive(true)
+                        // An answer that streams can't be held midway: a pause takes effect at the next request.
+                        inFlight = begun.handle.enter { reason in
+                            if reason == .stop { continuation.finish(throwing: LLMError.stoppedByPerson) }
+                        }
+                    }
                     // Long idle timeout: LM Studio may load the model just-in-time before the first token.
                     let request = makeRequest("v1/chat/completions", method: "POST", body: body, timeout: 600)
                     let (bytes, response) = try await URLSession.shared.bytes(for: request)
@@ -355,9 +379,11 @@ struct LLMClient: Sendable {
                         for choice in chunk.choices ?? [] {
                             if let reasoning = choice.delta?.reasoningContent ?? choice.delta?.reasoning, !reasoning.isEmpty {
                                 continuation.yield(.reasoning(reasoning))
+                                ticket?.received(reasoning)
                             }
                             if let content = choice.delta?.content, !content.isEmpty {
                                 continuation.yield(.content(content))
+                                ticket?.received(content)
                             }
                             for call in choice.delta?.toolCalls ?? [] {
                                 let index = call.index ?? 0
@@ -379,8 +405,13 @@ struct LLMClient: Sendable {
                         continuation.yield(.toolCalls(calls))
                     }
                     continuation.finish()
+                    if let inFlight { ticket?.handle.leave(inFlight) }
+                    await ticket?.end(nil)
                 } catch {
-                    continuation.finish(throwing: error)
+                    let stopped = ticket?.handle.isStopped == true
+                    continuation.finish(throwing: stopped ? LLMError.stoppedByPerson : error)
+                    if let inFlight { ticket?.handle.leave(inFlight) }
+                    await ticket?.end(stopped ? LLMError.stoppedByPerson : error)
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -395,7 +426,8 @@ struct LLMClient: Sendable {
         temperature: Double,
         maxTokens: Int,
         jsonSchema: (name: String, schema: [String: Any])? = nil,
-        orderedSchema: (name: String, json: String)? = nil
+        orderedSchema: (name: String, json: String)? = nil,
+        purpose: String? = nil
     ) async throws -> String {
         if provider.sendsDataAway { try FinanceFirewall.checkRequest(messages: messages, tools: nil) }
         // Where the server can't hold the model to a schema, the schema goes into the prompt instead.
@@ -427,12 +459,15 @@ struct LLMClient: Sendable {
             requestBody = Data(text.replacingOccurrences(of: "\"\(placeholder)\"", with: orderedSchema.json).utf8)
         }
         let request = makeRequest("v1/chat/completions", method: "POST", body: requestBody, timeout: 300)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
+        let provider = provider
+        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: false)
+        return try await AIRequestRunner.perform(activity, info) {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw LLMError.http(provider, http.statusCode, Self.errorMessage(from: data))
+            }
+            return try Self.completionContent(from: data, provider: provider, maxTokens: maxTokens)
         }
-
-        return try Self.completionContent(from: data, provider: provider, maxTokens: maxTokens)
     }
 
     /// The schema as an instruction at the end of the first system message (or as one of its own): the model then

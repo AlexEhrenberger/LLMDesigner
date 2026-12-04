@@ -207,7 +207,7 @@ private struct PodcastProduction: View {
                         } else {
                             if !app.isPodcastAudioCurrent(podcast) {
                                 Button {
-                                    message = app.startPodcast(podcast.id)
+                                    app.askStartPodcast(podcast.id) { message = $0 }
                                 } label: {
                                     Label(primaryTitle, systemImage: "play.fill")
                                 }
@@ -215,8 +215,8 @@ private struct PodcastProduction: View {
                             }
                             if !podcast.research.isEmpty || !podcast.script.isEmpty {
                                 Menu("Neu erzeugen") {
-                                    Button("Alles neu, mit neuer Recherche") { message = app.startPodcast(podcast.id, from: .everything) }
-                                    Button("Neues Skript auf dieser Recherche") { message = app.startPodcast(podcast.id, from: .script) }
+                                    Button("Alles neu, mit neuer Recherche") { app.askStartPodcast(podcast.id, from: .everything) { message = $0 } }
+                                    Button("Neues Skript auf dieser Recherche") { app.askStartPodcast(podcast.id, from: .script) { message = $0 } }
                                         .disabled(podcast.research.isEmpty)
                                     Button("Alle Zeilen neu sprechen") { message = app.startPodcast(podcast.id, from: .audio) }
                                         .disabled(podcast.script.isEmpty)
@@ -359,7 +359,11 @@ private struct PodcastCastCard: View {
                 Button {
                     suggestionError = nil
                     Task {
-                        do { try await app.suggestPodcastParticipants(podcast.id) } catch { suggestionError = error.localizedDescription }
+                        do {
+                            _ = try await app.gateAI(AIInput(text: "Teilnehmer vorschlagen", title: "Teilnehmer für „\(AppModel.shortTitle(podcast.title))“ vorschlagen", symbol: "person.2", origin: .podcast)) {
+                                try await app.suggestPodcastParticipants(podcast.id)
+                            }
+                        } catch { suggestionError = error.localizedDescription }
                     }
                 } label: {
                     if suggesting {

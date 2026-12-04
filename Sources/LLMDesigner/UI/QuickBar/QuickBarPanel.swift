@@ -59,6 +59,7 @@ final class QuickBarController: NSObject, NSWindowDelegate {
         model?.quickBar.isShown = false
         guard let app else { return }
         model = app
+        AIGatePresenter.shared.start(app)
         app.quickBar.onShortcutChange = { [weak app] in
             guard let app else { return }
             GlobalHotKey.shared.register(app.quickBar.activeShortcut)
@@ -67,6 +68,8 @@ final class QuickBarController: NSObject, NSWindowDelegate {
     }
 
     var isShown: Bool { panel?.isVisible == true && app?.quickBar.isShown == true }
+    /// The bar's window, for AgentSteps' question to show beside it.
+    var window: NSWindow? { panel }
 
     func toggle() {
         if isShown, panel?.isKeyWindow == true { hide() } else { show() }

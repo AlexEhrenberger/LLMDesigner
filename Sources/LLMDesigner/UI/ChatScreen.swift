@@ -423,6 +423,7 @@ private struct ComposerArea: View {
         @Bindable var app = app
 
         VStack(spacing: 8) {
+            AIWaitingChatBar(chatID: app.selectedChatID)
             ComposerView(
                 text: $app.draft,
                 placeholder: placeholder,

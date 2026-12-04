@@ -25,6 +25,8 @@ struct RootView: View {
         .tint(Theme.accent)
         .onAppear {
             MessageContextMenu.install(app: app)
+            // AgentSteps' question when the person asks for more while agents work, in whichever window they asked.
+            AIGatePresenter.shared.start(app)
             // The search bar opens the main window with it after the window was closed.
             QuickBarController.shared.openWindow = openWindow
         }

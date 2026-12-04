@@ -218,6 +218,14 @@ llmd agents halt --halted true
 llmd agents plan --description "Jeden Freitag um 17 Uhr einen Wochenrückblick aus meinen Notes"
 ```
 
+`agents.activity.list` zeigt, wofür die KI gerade arbeitet – jede Anfrage an ein Modell, ob Chat-Antwort, Recherche oder Lauf –, mit `--ended true` auch, was zuletzt endete: ID, Name, Zustand (`läuft`, `pausiert`, `fertig`, `fehler`, `gestoppt`), was er gerade tut, Anfragen, Modell, Quelle und bei einem Lauf dessen ID (`run`). `agents.activity.pause`, `agents.activity.resume` und `agents.activity.stop` wirken auf einen davon über `--id`, wie Pause und Mülleimer auf der Startseite. Agenten können das nicht; `resume` fragt aus Chat und MCP nach, weil der Agent danach wieder selbstständig arbeitet. Eine einzelne Antwort, die gerade erscheint, lässt sich nicht pausieren, nur stoppen.
+
+```bash
+llmd agents activity list --ended true
+llmd agents activity pause --id 6F1C…
+llmd agents activity stop --id 6F1C…
+```
+
 ## Startseite
 
 `view.home` schließt, was offen ist, und zeigt die Startseite, wie das X einer Applikation. `view.recent.list` liest die Liste „Zuletzt geöffnet“ (Nummer, Art, ID, heutiger Name, Applikation, Zeitpunkt); steht darin ein fremdes Dokument, zählt der Aufruf als Lesen von Fremdem. `view.recent.open` öffnet einen Eintrag über `--index` oder `--id` (bei Studios ohne Einträge die Art, etwa `git`); ein Konto ist gesperrt, solange CometAPI die Quelle ist. `view.recent.clear` leert nur die Liste und lässt sich mit `writer.edit.undo` zurücknehmen.

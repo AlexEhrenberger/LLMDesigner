@@ -25,6 +25,8 @@ final class FakeLLMServer: @unchecked Sendable {
     var delay: Double = 0
     /// What requests without streaming get, one after the other; after the last one `{}`.
     var completions: [String] = []
+    /// Seconds before a request without streaming is answered (after it was counted), to catch it in flight.
+    var completionDelay: Double = 0
     /// Answers requests without streaming by what they ask; nil falls back to `completions`.
     var respond: (@Sendable (JSONValue) -> String?)?
     /// The requests without streaming.
@@ -135,6 +137,7 @@ final class FakeLLMServer: @unchecked Sendable {
                     if let answer = respond?(request) { return answer }
                     return completions.isEmpty ? "{}" : completions.removeFirst()
                 }
+                if completionDelay > 0 { Thread.sleep(forTimeInterval: completionDelay) }
                 let answer: JSONValue = ["choices": [["message": ["role": "assistant", "content": .string(content)]]]]
                 reply = ("application/json", answer.jsonLine())
             }

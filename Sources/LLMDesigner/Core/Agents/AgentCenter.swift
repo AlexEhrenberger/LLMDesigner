@@ -256,6 +256,8 @@ enum AgentSelection: Hashable {
     case task(UUID)
     case run(UUID)
     case newTask
+    /// A model at work for the app (`AIActivity`), not a run of a task.
+    case activity(UUID)
 }
 
 enum AgentError: LocalizedError {

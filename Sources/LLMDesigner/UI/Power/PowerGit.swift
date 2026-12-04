@@ -291,7 +291,7 @@ private struct PowerGitWorkspace: View {
         do {
             let text = try await app.studioComplete(
                 system: "Du schreibst Commit-Nachrichten auf Deutsch: eine Zeile, höchstens 60 Zeichen, sachlich, ohne Anführungszeichen und ohne Punkt am Ende, etwa „Kapitel 3 überarbeitet, Folie zu Regression“. Antworte nur mit der Nachricht.",
-                user: "Geändert:\n\(lines)", temperature: 0.3, maxTokens: 200)
+                user: "Geändert:\n\(lines)", temperature: 0.3, maxTokens: 200, purpose: "Commit-Nachricht vorschlagen")
             let line = text.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: CharacterSet(charactersIn: "\"„“ ")) ?? ""
             if !line.isEmpty { message = line }
         } catch {
