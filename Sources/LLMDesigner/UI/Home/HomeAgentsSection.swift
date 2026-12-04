@@ -93,7 +93,7 @@ struct AgentsTerminal: View {
                         }
                         // Orders appended while agents work: they start by themselves, in turn.
                         ForEach(app.aiActivity.waiting.prefix(3)) { order in
-                            HomeWaitingLine(order: order, frame: frame)
+                            HomeWaitingLine(order: order, frame: frame, compact: compact)
                         }
                         if app.aiActivity.waiting.count > 3 {
                             Text("  … und \(app.aiActivity.waiting.count - 3) weitere Aufgaben in AgentSteps")
@@ -156,27 +156,32 @@ private struct HomeWaitingLine: View {
     @Environment(AppModel.self) private var app
     let order: AIWaitingOrder
     let frame: Int
+    var compact = false
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 7) {
-            Text(["◴", "◷", "◶", "◵"][(frame / 4) % 4])
-                .foregroundStyle(AgentTerminalView.dim)
-                .frame(width: 10)
-            Text(order.input.title)
-                .foregroundStyle(AgentTerminalView.text.opacity(0.8))
-                .lineLimit(1)
-                .layoutPriority(1)
-            Text(app.aiActivity.reason(order))
-                .foregroundStyle(AgentTerminalView.dim)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            if hovering {
-                AIWaitingButtons(order: order, tint: AgentTerminalView.text)
-            } else {
-                Text("angehängt")
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 7) {
+                Text(["◴", "◷", "◶", "◵"][(frame / 4) % 4])
                     .foregroundStyle(AgentTerminalView.dim)
-                    .fixedSize()
+                    .frame(width: 10)
+                Text(order.input.title)
+                    .foregroundStyle(AgentTerminalView.text.opacity(0.8))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                if !compact { reason }
+                Spacer(minLength: 6)
+                if hovering {
+                    AIWaitingButtons(order: order, tint: AgentTerminalView.text)
+                } else {
+                    Text("angehängt")
+                        .foregroundStyle(AgentTerminalView.dim)
+                        .fixedSize()
+                }
+            }
+            // Narrow, what it waits for gets a line of its own, as an agent's doing does.
+            if compact {
+                reason.padding(.leading, 17)
             }
         }
         .padding(.horizontal, 6)
@@ -184,6 +189,12 @@ private struct HomeWaitingLine: View {
         .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(hovering ? 0.04 : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+
+    private var reason: some View {
+        Text(app.aiActivity.reason(order))
+            .foregroundStyle(AgentTerminalView.dim)
+            .lineLimit(1)
     }
 }
 

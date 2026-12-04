@@ -1373,7 +1373,10 @@ final class AppModel {
         case .quickBar: .quickBar
         default: .main
         }
-        let input = AIInput(text: text, title: title ?? (name.isEmpty ? "Chat-Antwort" : "Antwort in „\(name)“"), symbol: "bubble.left.and.bubble.right",
+        // The question itself says best what the person wants; a chat named after its first question would read twice.
+        let fallback = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (name.isEmpty ? "Chat-Antwort" : "Antwort in „\(name)“") : Self.shortTitle(text)
+        let input = AIInput(text: text, title: title ?? fallback, symbol: "bubble.left.and.bubble.right",
                             origin: origin, chatID: chatID, window: window)
         submitAI(input, refused: refused) { _ in run() }
     }

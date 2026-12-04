@@ -135,6 +135,8 @@ final class AIGateQuestion: Identifiable {
     /// The agents at work when the person asked.
     let jobIDs: [UUID]
     @ObservationIgnored private var continuation: CheckedContinuation<AIGateChoice?, Never>?
+    /// An answer that came before anyone waited for it.
+    @ObservationIgnored private var early: AIGateChoice??
 
     init(input: AIInput, jobIDs: [UUID]) {
         self.input = input
@@ -142,11 +144,14 @@ final class AIGateQuestion: Identifiable {
     }
 
     func wait() async -> AIGateChoice? {
-        await withCheckedContinuation { continuation = $0 }
+        if let early { return early }
+        return await withCheckedContinuation { continuation = $0 }
     }
 
     /// Only the first answer counts.
     func resolve(_ choice: AIGateChoice?) {
+        guard early == nil else { return }
+        early = .some(choice)
         continuation?.resume(returning: choice)
         continuation = nil
     }
@@ -159,7 +164,10 @@ struct BusyAgentsGuard: AIGuard {
     let name = "Agenten arbeiten"
 
     func check(_ input: inout AIInput, app: AppModel) async -> AIGuardVerdict {
-        let activity = app.aiActivity
+        await decide(&input, activity: app.aiActivity)
+    }
+
+    func decide(_ input: inout AIInput, activity: AIActivity) async -> AIGuardVerdict {
         let busy = activity.busyJobs
         guard !busy.isEmpty else { return .pass }
         let question = AIGateQuestion(input: input, jobIDs: busy.map(\.id))
