@@ -1,7 +1,8 @@
-# Epics: Agentenzentrale, Tempo, Projektseite, IU-Paket
+# Epics: Agentenzentrale, Tempo, Projektseite, IU-Paket, Writer & Presenter
 
 _Von Claude Code · Stand: 08.11.2026 · Basis-Commit: `6405152` · Grundlage: [Weiterentwicklung](Weiterentwicklung.md)_
-_Status: **beschlossen**, gebaut wird ab Mittwoch, 11.11.2026. Für E1 hast du freie Hand gegeben._
+_Status: E1 bis E4 **beschlossen**, gebaut wird ab Mittwoch, 11.11.2026. Für E1 hast du freie Hand gegeben._
+_E5 ergänzt am 17.11.2026 (Basis-Commit `4878423`), Status: **Vorschlag**._
 
 ---
 
@@ -13,6 +14,7 @@ _Status: **beschlossen**, gebaut wird ab Mittwoch, 11.11.2026. Für E1 hast du f
 | **E2 Tempo** | Tippen bleibt auch in einer langen Arbeit flüssig, die Seitenleiste zuckt nicht, die App startet schneller. | 2 | direkt nach E1, vor E3 |
 | **E3 Projektseite mit Rezepten** | Ein Projekt hat ein eigenes Symbol in der Seitenleiste und eine Seite mit Stand, Diagrammen, To-dos und Verknüpfungen. Wiederkehrende Abläufe startest du dort per Knopf. | 5–7 | nächste Woche |
 | **E4 IU-Paket** | Hausarbeit, Fallstudie oder Bachelorarbeit von der Vorlage bis zur geprüften PDF, formal nach IU-Leitfaden. | 4–6 | danach |
+| **E5 Writer & Presenter: Grundfunktionen** | Word- und PowerPoint-Dateien öffnen und abgeben, mit Formatierung kopieren, ersetzen, Änderungen verfolgen; Vorträge mit Aufbau, Timer und Schwarzbild. | 12–16 | Vorschlag; Teil A passt jederzeit |
 
 **Warum E2 vor E3:** Die Projektseite legt weitere Ansichten auf die Liste aller Dokumente. Was E2 dort an unnötigem Neuzeichnen beseitigt, würde sie sonst vervielfachen.
 
@@ -286,6 +288,150 @@ Die Formalprüfung findet absichtlich eingebaute Fehler: eine Pille ohne Seite, 
 
 ---
 
+## E5 Writer & Presenter: Grundfunktionen
+
+_Vorschlag vom 17.11.2026, aus einer Analyse des Codes von Writer, Presenter und ihren rund 240 Actions (Commit `4878423`). **Noch nicht beschlossen.**_
+
+### Was du am Ende hast
+
+> Eine Kommilitonin schickt dir ihr Kapitel als Word-Datei. Du öffnest es im Writer: Überschriften, Listen, Tabellen und Fußnoten sind da. Einen Absatz von einer Webseite fügst du ein, und das Fett bleibt fett. Du lässt die KI das Kapitel straffen. Ihre Änderungen stehen farbig im Text, du nimmst die meisten an und lehnst zwei ab. Mit ⌘F ersetzt du „Klient“ überall durch „Klientin“. Zurück geht das Kapitel als `.docx`.
+>
+> Am Abend hältst du das Referat dazu. Die Stichpunkte erscheinen nacheinander, und in der Moderatorenansicht laufen Uhr und Stoppuhr. Bei einer Rückfrage drückst du B, und die Leinwand wird schwarz; mit 7 ↩ springst du zu Folie 7. Die Präsentation gibst du als `.pptx` weiter, PowerPoint und Keynote öffnen sie.
+
+Der Gewinn in einem Satz: **Writer und Presenter arbeiten mit den Programmen und Menschen um dich herum zusammen, und ein Vortrag lässt sich live führen.**
+
+### Ausgangslage
+
+Inhaltlich sind beide Studios weit: Tabellen mit Formeln, Fußnoten, Kommentare, Zitate, LaTeX/PDF, Seitenformate, Spalten, Kästen, Mermaid und KI; dazu Master, Moderatorenansicht und die Prüfung, ob Text auf die Folie passt. Die Action-Kataloge sind vollständig umgesetzt. Es fehlen vor allem Grundfunktionen für die Arbeit mit anderen:
+
+| Bereich | Heute | Lücke |
+|---|---|---|
+| Austausch Writer | Export PDF, LaTeX, Markdown (`Core/AppModel+Writer.swift:370`) | kein Öffnen von Word/ODT/RTF als Dokument, kein DOCX-Export |
+| Zwischenablage | nur reiner Text rein und raus (`UI/Writer/WriterTextView.swift:1310`) | Formatierung aus Word, Pages und Browser geht verloren |
+| Suchen | Suchleiste über Dokument, Folien und Karten | kein Ersetzen in der Oberfläche (nur Action `writer.text.replaceAll`) |
+| Formate | feste Blocktypen, drei Überschriftenebenen, Sprache fest Deutsch | keine Formatvorlagen, kein Textmarker, keine Checklisten |
+| Überarbeiten | Kommentare, Fassungen über Git | kein „Änderungen verfolgen“ |
+| Vortrag | Überblenden fest (`Core/Presenter/PresentationPlayer.swift:67`), Tasten in `UI/Presenter/PresentationPlayView.swift:292` | kein Aufbau, keine Übergänge, kein Timer, kein Schwarzbild, keine ausgeblendeten Folien |
+| Folien bearbeiten | ein Element wählbar (`UI/Presenter/SlideImageEditor.swift:734`) | keine Mehrfachauswahl, kein Kopieren zwischen Präsentationen, kein Drehen, keine Formen, kein Video |
+| Austausch Presenter | PDF, Folienbild, Handout | kein PPTX |
+| Actions | ≈ 150 Writer, ≈ 90 Presenter | Fußnoten ohne Action; acht Actions ohne eigenen Test |
+
+### Was ich baue
+
+**Teil A – Schnelle Gewinne (1–2 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| W1 | **Zwischenablage mit Formatierung** | Eingefügtes RTF und HTML (Word, Pages, Browser) wird Writer-Markdown: Fett, Kursiv, Überschriften, Listen, Links, Tabellen. Nach außen gehen zusätzlich RTF und HTML mit, damit Mail und Pages die Formate behalten. „Einfügen ohne Formatierung“ (⌥⇧⌘V) bleibt reiner Text. |
+| W2 | **Ersetzen in der Suchleiste** | Feld „Ersetzen“ mit „Ersetzen“ und „Alle“, Groß/Klein und ganze Wörter. Es wirkt wie die Suche auch auf Folien und Moderatorenkarten. Ein ⌘Z nimmt „Alle“ ganz zurück. |
+| W3 | **Fußnoten als Actions** | `writer.footnote.insert`, `.list`, `.edit`, `.delete`. Heute gibt es Fußnoten nur in der Oberfläche (⌥⌘F). |
+| W4 | **Kleine Formate** | Textmarker (Hintergrundfarbe, fünf Farben), Checklisten zum Abhaken, eine vierte Überschriftenebene. Mit Actions (`writer.format.highlight`, Blocktypen `checklist` und `heading4`) und im LaTeX-Export. |
+| V1 | **Vortragswerkzeuge** | In der Moderatorenansicht Uhrzeit und Stoppuhr (hält bei Pause an). Tasten: B/W für Schwarz-/Weißbild, Ziffern + ↩ für eine Folie, L für einen Laserpunkt, der der Maus folgt. Action `presenter.play.blank`. |
+| V2 | **Folien ausblenden** | Eine Folie bleibt blass in der Liste und wird im Vortrag, im PDF und im Handout übersprungen. Action `presenter.slide.setHidden`. |
+| Q1 | **Fehlende Tests** | Direkte Registry-Tests für `presenter.deck.delete`, `presenter.slide.duplicate`, `presenter.slides.list`, `presenter.ai.cancel`, `writer.doc.save`, `writer.format.underline`, `.strikethrough` und `.code`. |
+
+**Teil B – Austausch im Writer (2–3 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| W5 | **Öffnen und Importieren** | „Öffnen …“ im Neu-Menü und Ziehen auf die Seitenleiste: `.docx`, `.odt`, `.rtf`, `.html`, `.md` und `.txt` werden ein Writer-Dokument. Grundlage ist der Umwandler aus „Präsentation aus Dokument“ (`Core/Presenter/DocumentDeck.swift:287`), ergänzt um Tabellen, Bilder (nach `Bilder/`) und Fußnoten. Importiertes trägt `herkunft: fremd`. Für Agenten gilt die bestehende Regel „fragen vor Dateien von der Platte“. |
+| W6 | **Export DOCX, ODT, RTF, HTML** | Stufe 1 über `NSAttributedString`: AppKit schreibt Office Open XML und OpenDocument selbst, ohne Fremdbibliothek. Das trägt Text, Formate, Überschriften, Listen, Tabellen und Bilder. Was das System nicht kann (Fußnoten, Kommentare, Formeln, Spalten, Kästen), wird vereinfacht, und der Export sagt, was. Stufe 2, falls Stufe 1 nicht reicht: ein eigener DOCX-Schreiber mit echten Fußnoten, Word-Kommentaren und Formeln als Bild. |
+| W7 | **Actions** | `writer.doc.import` (liest Fremdes, `readsUntrusted`), `writer.export` mit `docx`, `odt`, `rtf` und `html`. |
+
+**Teil C – Schreiben und Überarbeiten (3–4 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| W8 | **Dokumentsprache und Silbentrennung** | Eine Sprache je Dokument steuert Rechtschreibprüfung, Anführungszeichen und die LaTeX-Sprache (heute fest `ngerman`, `Core/LaTeXExport.swift:244`). Silbentrennung wird ein Schalter für jedes Format, nicht nur für das Taschenbuch. |
+| W9 | **Formatvorlagen** | Je Dokument ein Stil für jeden Blocktyp (Text, Überschrift 1–4, Kapitel, Zitat, Liste, Code): Schrift, Größe, Farbe, Abstand davor und danach, Zeilenabstand, Einzug. Eine Änderung wirkt im ganzen Dokument, im Editor wie im PDF. „Stile sichern“ für andere Dokumente; mit I7 (Vorlagen, E4) zusammen gedacht. Zeichenstile („Betonung“) erst, wenn die Absatzstile tragen. Action `writer.styles.get/set`. |
+| W10 | **Änderungen verfolgen** | Ein Schalter „Änderungen verfolgen“. Eingefügtes und Gelöschtes steht farbig im Text, mit Urheber (du, KI, Agent) und Zeit. Annehmen und Ablehnen geht einzeln, je Absatz oder für alles. KI-Leiste und Agenten können immer als Änderung schreiben, auch bei ausgeschaltetem Schalter: So siehst du genau, was ein Lauf geändert hat. PDF und Export zeigen den angenommenen Stand. Actions `writer.changes.track`, `.list`, `.accept`, `.reject`; `accept` und `reject` gibt es für Agenten nur nach Freigabe. |
+
+**Teil D – Vortrag (2 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| V3 | **Aufbau** | Je Folie „Punkte nacheinander“, und jedes freie Element bekommt einen Schritt (1, 2, 3 …). Weiter (→, Leertaste) zeigt den nächsten Schritt, erst danach kommt die nächste Folie. Eingeblendet wird mit Blende oder von unten. Beim Vortrag mit KI folgt der Aufbau den Absätzen der Karte. PDF und Handout zeigen die fertige Folie. |
+| V4 | **Übergänge** | Für die ganze Präsentation und je Folie: keiner, Blende, Schieben, Zoom, mit Dauer. |
+| V5 | **Actions** | `presenter.slide.build`, `presenter.field.step`, `presenter.slide.transition`; `presenter.play.status` meldet den Schritt. |
+
+**Teil E – Folien bearbeiten (2–3 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| V6 | **Mehrfachauswahl** | ⇧-Klick und Aufziehen eines Rahmens, gemeinsam verschieben, Ausrichten und Verteilen, Gruppieren (⌘G). |
+| V7 | **Zwischenablage für Folien und Elemente** | ⌘C/⌘V für Elemente und für Folien in der Folienliste, auch zwischen Präsentationen, Bilder inklusive. Ein Bild aus Finder oder Browser lässt sich direkt auf die Folie einfügen. |
+| V8 | **Drehen, Deckkraft, Formen** | Drehen am Griff (rastet bei 0° und 90° ein) und Deckkraft für jedes Element. Formen direkt auf der Folie: Rechteck, abgerundet, Ellipse, Linie, Pfeil, mit Füllung, Linie und Text. Heute gehen Formen nur über den Zeichnungs-Editor als Abbildung. |
+| V9 | **Video und Ton** | Eine Video- oder Audiodatei als Element; im Vortrag startet sie per Klick oder von selbst, im PDF steht ein Standbild. |
+| V10 | **Layouts** | Vorlagen für die Inhaltsfolie: zwei Spalten, Bild links und Text rechts, Vergleich, nur Bild. Sie setzen Textbereich und Platzhalter, alles bleibt danach frei verschiebbar. |
+
+Jeder Baustein bekommt seine Actions (`presenter.field.*`, `presenter.slide.layout`) mit Registry-Test.
+
+**Teil F – PowerPoint (2 Sitzungen)**
+
+| # | Baustein | Inhalt |
+|---|---|---|
+| V11 | **PPTX-Export** | Folientext als bearbeitbare Textrahmen, Bilder, Kästen, Tabellen als echte Tabellen, Moderatorenkarten als Notizen. Design-Hintergründe, Formeln, Mermaid und Diagramme gehen als Bild mit. Keynote öffnet die Datei ebenfalls. Teilt sich den OOXML-Schreiber mit W6 Stufe 2. |
+| V12 | **PPTX-Import** (optional) | Text, Bilder und Notizen einer `.pptx` als neue Präsentation, das Layout nur ungefähr. Nur, wenn V11 steht. |
+
+**Offen vor Stufe 2 von W6 und vor V11:** DOCX und PPTX sind ZIP-Archive, und Foundation hat keine öffentliche ZIP-Schnittstelle. Wie die App ohne Fremdbibliothek packt (z. B. über `/usr/bin/ditto` oder ein kleiner eigener Schreiber für unkomprimiertes ZIP), entscheide ich mit dir, bevor ich baue.
+
+### Datenformat (Vorschlag)
+
+Alle Felder sind optional; ältere Dokumente und Präsentationen bleiben, wie sie sind, und werden nachsichtig gelesen.
+
+**Dokumente**
+
+| Element | Markdown bzw. Kopf |
+|---|---|
+| Textmarker | `<span style="background-color:#FFF3A3">…</span>`, in derselben Span wie Farbe, Schrift und Größe |
+| Checkliste | `- [ ] offen`, `- [x] erledigt` (GitHub-Markdown, Pandoc liest es) |
+| Überschrift 4 | `#### Titel` |
+| Sprache | Kopf `lang: en` (Pandoc-Schlüssel); fehlt er, gilt Deutsch |
+| Silbentrennung | Kopf `silbentrennung: true` |
+| Formatvorlagen | Kopf `stile: {"heading2":{"font":"georgia","size":16,"vor":12,"nach":6}, …}` als JSON, wie `backgrounds` |
+| Änderungen | `<ins data-change="a-…" data-by="ki" data-at="…">neu</ins>` und `<del …>alt</del>`; Kopf `aenderungenVerfolgen: true` |
+
+Für die Änderungen gibt es eine Alternative: CriticMarkup (`{++neu++}`, `{--alt--}`). HTML passt zu den Kommentaren, die schon Spans sind, und andere Programme zeigen den Text. **Beide lege ich dir an einem Beispiel vor, bevor ich W10 baue**, ebenso das genaue Format der Stile vor W9.
+
+**Präsentationen** (Kommentarzeile der Folie)
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `ausgeblendet` | `true`: im Vortrag, PDF und Handout übersprungen |
+| `aufbau` | `"punkte"`: Stichpunkte nacheinander |
+| `uebergang` | `{"art":"blende","dauer":0.5}` mit `keiner`, `blende`, `schieben`, `zoom`; die Vorgabe für alle Folien steht im Kopf als `uebergang:` |
+| `layout` | `zweiSpalten`, `bildLinks`, `vergleich`, `nurBild` |
+| Element `schritt` | ab 1: erscheint mit diesem Schritt; fehlt das Feld, ist es sofort da |
+| Element `drehung`, `deckkraft` | Grad im Uhrzeigersinn; 0–1 |
+| Element `gruppe` | ID der Gruppe |
+| Element `form` | `{"art":"pfeil","fuellung":"1F6FEB","linie":"FFFFFF","breite":2}` mit `rechteck`, `abgerundet`, `ellipse`, `linie`, `pfeil` |
+| Element `medium` | `"video"` oder `"audio"`, Datei in `quelle` unter `Medien/`, `start`: `klick` oder `selbst` |
+
+Neu in der Bibliothek ist der Ordner `Medien/` für Video und Ton.
+
+### Abhängigkeiten
+
+- **Teil A passt jederzeit**, auch zwischen andere Epics; er braucht E1 bis E4 nicht.
+- **Beschriftungen, Verzeichnisse und Querverweise** stehen schon in E4 (I2 bis I4) und sind deshalb nicht Teil von E5. Vorschlag: deren allgemeinen Teil ohne IU-Regeln vorziehen, solange der Prüfungsleitfaden fehlt; die IU-Formen kommen dann als Stil dazu.
+- **W9 und I7** gehören zusammen: Eine Vorlage trägt ihre Stile.
+- **W10 ergänzt AgentSteps:** Ein Lauf, der als Änderung schreibt, lässt sich Stück für Stück annehmen, statt nur ganz zurückgenommen zu werden.
+- **W6 Stufe 2 und V11** teilen sich OOXML-Schreiber und Packen.
+
+### Nicht Teil von E5
+
+Querverweise, Beschriftungen, Verzeichnisse und Vorlagen (E4), Stichwortverzeichnis, Serienbriefe, das Keynote-Format `.key` (nicht offen dokumentiert; Keynote öffnet PPTX), Seitenverhältnis 4:3 (die ganze Folienlogik hängt an 720 × 405 pt; eigenes Thema, falls nötig), gemeinsames Bearbeiten in Echtzeit.
+
+### Abnahme
+
+- **Teil A:** Ein neutral erzeugter RTF-Text mit Fett, Liste und Tabelle wird eingefügt, und das Markdown stimmt. „Alle ersetzen“ über drei Folien, ein ⌘Z nimmt alles zurück. Ein Vortrag mit B, 7 ↩ und einer ausgeblendeten Folie läuft wie erwartet.
+- **Teil B:** Eine neutral erzeugte `.docx` mit Überschriften, Liste, Tabelle, Bild und Fußnote wird importiert und wieder exportiert; ein Rundlauftest vergleicht den Inhalt.
+- **Teil C:** Eine KI-Umformulierung mit Änderungsverfolgung: zwei Stellen angenommen, eine abgelehnt, das Markdown ist byte-genau wie erwartet. Ein Stil ändert alle Überschriften 2 im Editor und im PDF.
+- **Teil D und E:** Eine Folie mit drei Schritten; drei Elemente ausgerichtet und gruppiert; ein Element zwischen zwei Präsentationen kopiert; ⌘Z nimmt jeden Schritt zurück.
+- **Teil F:** Eine erzeugte `.pptx` mit fünf Folien enthält je Folie Text, Bilder und Notizen, und Quick Look zeigt sie.
+- Jede neue Funktion hat ihre Action mit Registry-Test. Alle Tests sind grün, und `docs/funktionen.md`, `docs/speicherformate.md` und die Action-Kataloge sind nachgezogen.
+
+---
+
 ## 5. Startanweisungen für Claude Code
 
 **E1 (nächste Sitzung)**
@@ -300,6 +446,9 @@ Die Formalprüfung findet absichtlich eingebaute Fehler: eine Pille ohne Seite, 
 **E4**
 > Lies `docs/plan/Epics.md` (E4) und `docs/plan/Weiterentwicklung.md` Abschnitt 2.7 und 4.2. Gleiche die Formwerte mit dem Prüfungsleitfaden ab, den ich dir gebe. Lege mir das Markdown-Format für Beschriftungen vor, bevor du I2 baust.
 
+**E5**
+> Lies `docs/plan/Epics.md` (E5), `docs/plan/WriterStudio-Actions.md` und `docs/plan/PresenterStudio-Actions.md`. Beginne mit Teil A (W1 bis W4, V1, V2, Q1), jeden Baustein mit Action und Registry-Test. Lege mir vor W9 das Format der Stile, vor W10 das Format der Änderungen und vor W6 Stufe 2 bzw. V11 das Packen ohne Fremdbibliothek vor.
+
 ---
 
 ## 6. Fortschritt
@@ -310,3 +459,4 @@ Die Formalprüfung findet absichtlich eingebaute Fehler: eine Pille ohne Seite, 
 | E2 | – | offen | | |
 | E3 | – | offen | | |
 | E4 | – | offen | | wartet auf den Prüfungsleitfaden aus myCampus |
+| E5 | – | Vorschlag | 17.11.2026 | aus der Code-Analyse von Writer, Presenter und Actions; noch nicht beschlossen |
