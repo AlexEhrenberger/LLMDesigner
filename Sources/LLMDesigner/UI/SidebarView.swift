@@ -18,12 +18,12 @@ struct SidebarView: View {
                 }
                 switch app.sidebarMode {
                 case .chats:
-                    IconMenu(systemName: StudioApplication.writer.symbol, help: "Neues Dokument oder neue Präsentation", size: 13.5, frameSize: Theme.titleBarControlSize) {
-                        Button("Neues Dokument", systemImage: StudioApplication.writer.symbol) { app.newDocument() }
-                        Button("Neue Präsentation", systemImage: StudioApplication.presenter.symbol) { app.newPresentation() }
-                        Divider()
-                        Button("Präsentation aus Dokument …", systemImage: "doc.text.below.ecg") { app.showDeckFromDocument() }
+                    // Documents and presentations are created from the New menu beside it; this button leads home.
+                    // Off while the start page shows: going there again would reset the options set for the new chat.
+                    IconButton(systemName: "house", help: "Startseite (⇧⌘H)", size: 14, frameSize: Theme.titleBarControlSize) {
+                        withAnimation(.easeInOut(duration: 0.25)) { app.goHome() }
                     }
+                    .disabled(app.isHomeShown)
                     NewItemMenu()
                 case .skills:
                     IconButton(systemName: "plus", help: "Neuer Skill (⌥⌘N)", frameSize: Theme.titleBarControlSize) { app.createSkill() }
