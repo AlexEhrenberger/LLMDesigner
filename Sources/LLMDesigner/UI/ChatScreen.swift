@@ -18,6 +18,8 @@ struct ChatScreen: View {
                 )
                     .id(chat.id)
                 ComposerArea()
+            } else if app.homeOpen && app.selectedChatID == nil {
+                HomeView()
             } else {
                 EmptyChatView()
             }
@@ -467,15 +469,29 @@ private struct ComposerFootnote: View {
     }
 }
 
+/// The empty chat page: greeting and composer in the middle. The start page (`HomeView`) has the same on top.
 private struct EmptyChatView: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 24)
+            NewChatStart()
+            Spacer(minLength: 24)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: 720)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The greeting (or the persona's), help when the model server can't be reached, and the composer of a new chat.
+struct NewChatStart: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var app = app
 
         VStack(spacing: 0) {
-            Spacer(minLength: 24)
-
             if let persona = app.activePersona {
                 PersonaWelcome(persona: persona) { modelSummary }
                     .padding(.bottom, 26)
@@ -506,13 +522,7 @@ private struct EmptyChatView: View {
             )
             ComposerFootnote()
                 .padding(.top, 8)
-
-            Spacer(minLength: 24)
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: 720)
-        .padding(.horizontal, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var placeholder: String {

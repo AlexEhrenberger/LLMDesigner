@@ -7,7 +7,7 @@ mermaid: true
 
 [← Übersicht](index.md) · [Architektur](architektur.md) · [Code-Führer](code.md) · [Speicherformate](speicherformate.md)
 
-Das Fenster hat drei Bereiche: links die **Seitenleiste** (oben die **Collections**, darunter Chats, Dokumente, Präsentationen, Podcasts, Notes und Recherchen in Ordnern; Skills; Personas), in der Mitte die **Arbeitsfläche** (Chat oder eine der Anwendungen), rechts ein **Panel** (Inhaltsverzeichnis, Lesezeichen, Quellen – oder der Power-Zugriff). Wird das Fenster schmal, klappen die Seitenleisten weg und legen sich bei Bedarf über den Inhalt.
+Das Fenster hat drei Bereiche: links die **Seitenleiste** (oben die **Collections**, darunter Chats, Dokumente, Präsentationen, Podcasts, Notes und Recherchen in Ordnern; Skills; Personas), in der Mitte die **Arbeitsfläche** (Startseite, Chat oder eine der Anwendungen), rechts ein **Panel** (Inhaltsverzeichnis, Lesezeichen, Quellen – oder der Power-Zugriff). Wird das Fenster schmal, klappen die Seitenleisten weg und legen sich bei Bedarf über den Inhalt.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,7 @@ flowchart LR
         P["Personas"]
     end
     subgraph Mitte["Arbeitsfläche"]
+        HO["Startseite"]
         CH["Chat"]
         W["Writer Studio"]
         PR["Presenter Studio"]
@@ -38,6 +39,16 @@ flowchart LR
     CO --> PJ & ST & KA & AD
     Mitte <-->|"Text ziehen"| PW
 ```
+
+## Startseite
+
+Beim Start, nach dem **X** einer Applikation und mit **⇧⌘H** (Menü Darstellung bzw. View → Startseite, auch aus einem Chat heraus) zeigt die Arbeitsfläche die **Startseite**. Oben steht dasselbe wie auf der leeren Chatseite: Begrüßung, Eingabefeld mit Modellzeile und darunter das Menü „Applikationen“. Wer dort schreibt, beginnt einen Chat.
+
+Darunter liegen die **Applikationen** als Kacheln, mit Symbol, Name und einer Zeile, wofür sie da sind. Ein Klick wirkt wie im Menü „Neu“: Writer Studio legt ein Dokument an, Presenter Studio eine Präsentation, die anderen öffnen ihr Studio.
+
+Ganz unten steht **Zuletzt geöffnet**, das Neueste zuerst: Dokumente, Präsentationen, Notes, Recherchen, Podcasts, Projekte, Romanwelten, Kalender, Adressbücher, Learning Studios, Konten und Studios ohne eigene Einträge (Citation, Data, Git, AgentSteps). Jede Zeile zeigt den heutigen Namen, die Art und wann es offen war; ein Klick öffnet es dort, wo es war. Was gelöscht ist, fällt heraus. Ein Studio, das man nur kurz auf dem Weg zu einem Eintrag offen hatte (etwa die Übersicht der Notes), steht nicht zusätzlich da. Gezählt wird, was die Arbeitsfläche zeigt, gleich ob man es selbst, eine Action oder ein Agent geöffnet hat. „Liste leeren“ leert nur die Liste; ⌘Z holt sie zurück. Konten sind gesperrt, solange CometAPI die Quelle ist.
+
+**Neuer Chat** (⌘N, Stift-Menü) zeigt dagegen die leere Chatseite ohne Kacheln und Liste.
 
 ## Neu anlegen
 

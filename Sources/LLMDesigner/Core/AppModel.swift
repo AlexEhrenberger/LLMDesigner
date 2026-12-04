@@ -453,7 +453,17 @@ final class AppModel {
     // MARK: Chats
 
     private(set) var chats: [Chat] = []
-    var selectedChatID: Chat.ID?
+    var selectedChatID: Chat.ID? {
+        // A chat chosen (or begun on the start page) leaves the start page.
+        didSet { if selectedChatID != nil { homeOpen = false } }
+    }
+    /// The start page ("Home") is shown instead of the empty chat page: after an application's cross and at launch.
+    /// "Neuer Chat" shows the empty chat page (see AppModel+Home.swift).
+    var homeOpen = true
+    /// What was open lately, newest first; the start page lists it (see AppModel+Home.swift).
+    var recentItems = RecentItems()
+    /// What the main area showed at the last look, so only a change is noted.
+    @ObservationIgnored var lastHomeItem: RecentItem.Key?
     var searchText = ""
     private(set) var streamingMessageIDs: [Chat.ID: ChatMessage.ID] = [:]
     /// The text of the answers being written (see `LiveAnswer`); set and removed together with `streamingMessageIDs`.
@@ -782,6 +792,7 @@ final class AppModel {
         pdfSpeakerLineEnabled = defaults.bool(forKey: Keys.pdfSpeakerLineEnabled)
         pdfSpeakerTemplate = defaults.string(forKey: Keys.pdfSpeakerTemplate) ?? Self.defaultSpeakerTemplate
         pdfOpenAfterExport = defaults.object(forKey: Keys.pdfOpenAfterExport) as? Bool ?? true
+        recentItems = RecentItems(propertyList: defaults.object(forKey: RecentItems.settingsKey))
         outlinePanelVisible = defaults.object(forKey: Keys.outlinePanelVisible) as? Bool ?? true
         suggestFollowUps = defaults.object(forKey: Keys.suggestFollowUps) as? Bool ?? true
         dictationMode = defaults.string(forKey: Keys.dictationMode).flatMap(DictationMode.init(rawValue:)) ?? .accurate
@@ -846,6 +857,7 @@ final class AppModel {
         git.app = self
         git.start()
         startAgents()
+        trackRecentItems()
     }
 
     // MARK: Closing
@@ -1166,6 +1178,7 @@ final class AppModel {
     func newChat() {
         let previous = selectedChatID
         selectedChatID = nil
+        homeOpen = false
         editingMessageID = nil
         newChatWebSearch = false
         newChatWikipedia = false

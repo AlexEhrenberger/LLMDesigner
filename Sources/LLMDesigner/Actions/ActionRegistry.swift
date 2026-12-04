@@ -29,6 +29,7 @@ final class ActionRegistry {
     static func standard() -> ActionRegistry {
         let registry = ActionRegistry()
         registry.registerAppActions()
+        registry.registerHomeActions()
         registry.registerWriterActions()
         registry.registerPresenterActions()
         registry.registerCitationActions()

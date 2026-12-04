@@ -4,7 +4,7 @@ import SwiftUI
 // section heads, cards and the empty state.
 
 /// The studio's title bar: its symbol and name, a line about its contents, something in the middle (tabs) and
-/// buttons on the right, with the cross that goes back to the chat.
+/// buttons on the right, with the cross that leads to the start page.
 struct StudioTopBar<Center: View, Trailing: View>: View {
     @Environment(AppModel.self) private var app
     let symbol: String
@@ -43,8 +43,11 @@ struct StudioTopBar<Center: View, Trailing: View>: View {
             center
             Spacer(minLength: 12)
             trailing
-            IconButton(systemName: "xmark", help: "\(title) schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
-                withAnimation(.easeInOut(duration: 0.25)) { close() }
+            IconButton(systemName: "xmark", help: "\(title) schließen und zur Startseite", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    close()
+                    app.goHome()
+                }
             }
         }
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)

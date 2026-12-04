@@ -305,8 +305,11 @@ private struct CitationTopBar: View {
             .keyboardShortcut("n", modifiers: [.command, .shift])
             .help("Zitat schnell erfassen – zu irgendeiner Quelle (⇧⌘N)")
             .disabled(library.sources.isEmpty)
-            IconButton(systemName: "xmark", help: "Citation Studio schließen und zurück zum Chat", size: 12.5, frameSize: Theme.titleBarControlSize) {
-                withAnimation(.easeInOut(duration: 0.25)) { app.closeCitationStudio() }
+            IconButton(systemName: "xmark", help: "Citation Studio schließen und zur Startseite", size: 12.5, frameSize: Theme.titleBarControlSize) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    app.closeCitationStudio()
+                    app.goHome()
+                }
             }
         }
         .padding(.leading, app.isSidebarDocked ? 16 : Theme.trafficLightInset)
