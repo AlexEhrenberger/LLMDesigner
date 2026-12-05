@@ -1,19 +1,15 @@
 import SwiftUI
 
-/// The start page: on top the same greeting and composer as the empty chat page, below them the agents' terminal,
-/// the applications as panels and what was open lately. Writing in the composer begins a chat; a panel opens its application.
+/// The start page: on top the agents' terminal (what they do, and below the line the orders for them), then the
+/// applications as panels and what was open lately. A chat begins with "Neuer Chat"; the start page has no composer:
+/// what is typed here is an order for the agents, not a chat.
 struct HomeView: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
-                    NewChatStart()
-                        // The composer stays about where the empty chat page has it, a little higher, so the
-                        // panels show below it.
-                        .padding(.top, max(28, geometry.size.height * 0.16))
-                    // What the models do for the app, between the composer and the applications.
                     HomeAgentsSection()
-                        .padding(.top, 34)
+                        .padding(.top, max(24, geometry.size.height * 0.05))
                     HomeApplicationsSection()
                         .padding(.top, 30)
                     HomeRecentSection()

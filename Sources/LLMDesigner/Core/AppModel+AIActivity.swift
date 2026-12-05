@@ -9,13 +9,14 @@ extension AppModel {
     /// the agent works, it stays as „Unbenanntes Dokument“ (see `holdingDocument`).
     @discardableResult
     func aiTask(_ title: String, symbol: String, document: WriterDocument.ID? = nil, pausable: Bool = true, stop: (() -> Void)? = nil,
-                pause: ((Bool) -> Void)? = nil, open: (() -> Void)? = nil, agentRun: UUID? = nil,
-                operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+                pause: ((Bool) -> Void)? = nil, open: (() -> Void)? = nil, agentRun: UUID? = nil, number: Int? = nil,
+                orchestrator: Bool = false, operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let activity = aiActivity
         // Held right away, not when the task gets to run: the person may leave the document in between.
         if let document { holdDocument(document) }
         return Task { [weak self] in
-            await activity.track(title, symbol: symbol, pausable: pausable, stop: stop, pause: pause, open: open, agentRun: agentRun, operation: operation)
+            await activity.track(title, symbol: symbol, pausable: pausable, stop: stop, pause: pause, open: open, agentRun: agentRun, number: number,
+                                 orchestrator: orchestrator, operation: operation)
             if let document { self?.releaseDocument(document) }
         }
     }
@@ -103,5 +104,31 @@ extension AppModel {
     /// Shows the agent in AgentSteps.
     func showAIJobInAgentSteps(_ id: UUID) {
         openAgentSteps(aiActivity.job(id)?.agentRunID.map(AgentSelection.run) ?? .activity(id))
+    }
+}
+
+// MARK: - The agents' log
+
+extension AppModel {
+    /// The agents' log: the lines of AgentSteps' runs and, without `run`, a line when any other agent (a chat answer,
+    /// a research, a podcast script) starts and one when it ends, so the log shows everything the models do for the
+    /// app, each line with the agent's number. Background helpers are left out.
+    func agentProtocolLines(run: UUID? = nil, limit: Int = 400) -> [AgentCenter.TerminalLine] {
+        var lines = agents.terminalLines(run: run, limit: limit)
+        guard run == nil else { return lines }
+        let jobs = (aiActivity.jobs + aiActivity.ended).filter { $0.agentRunID == nil && !$0.isBackground }
+        for job in jobs {
+            let who = job.agentLabel
+            lines.append(.init(id: "job-\(job.id)-start", runID: job.id, runTitle: job.title,
+                               line: AgentLogLine(time: job.startedAt, kind: .step, text: "arbeitet: \(job.title)"), agent: who))
+            guard let ended = job.endedAt else { continue }
+            let (kind, text): (AgentLogLine.Kind, String) = switch job.state {
+            case .finished: (.done, "fertig: \(job.title)")
+            case .failed: (.error, "Fehler: \(job.title)\(job.error.map { " – \($0)" } ?? "")")
+            case .stopped, .running: (.pause, "gestoppt: \(job.title)")
+            }
+            lines.append(.init(id: "job-\(job.id)-end", runID: job.id, runTitle: job.title, line: AgentLogLine(time: ended, kind: kind, text: text), agent: who))
+        }
+        return Array(lines.sorted { $0.line.time == $1.line.time ? $0.id < $1.id : $0.line.time < $1.line.time }.suffix(limit))
     }
 }

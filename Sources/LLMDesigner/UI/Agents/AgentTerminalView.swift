@@ -31,7 +31,7 @@ struct AgentTerminalView: View {
 
     var body: some View {
         let center = app.agents
-        let lines = center.terminalLines(run: run, limit: compact ? 200 : 400)
+        let lines = app.agentProtocolLines(run: run, limit: compact ? 200 : 400)
         let liveRun = run ?? center.activeRunID
         let live = liveRun.flatMap { center.live[$0] }
         VStack(spacing: 0) {
@@ -98,7 +98,7 @@ struct AgentTerminalView: View {
             .toggleStyle(.checkbox)
             .controlSize(.small)
             CopyButton(help: "Protokoll kopieren", size: 10.5, frameSize: 22) {
-                app.agents.terminalLines(run: run, limit: 600).map(Self.plain).joined(separator: "\n")
+                app.agentProtocolLines(run: run, limit: 600).map(Self.plain).joined(separator: "\n")
             }
         }
         .foregroundStyle(Self.dim)
@@ -112,6 +112,15 @@ struct AgentTerminalView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(line.line.time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)))
                 .foregroundStyle(Self.dim)
+            // Who: "Agent 2" in its colour, so the steps of several agents at once can be told apart.
+            if let agent = line.agent {
+                Text(compact ? Self.shortAgent(agent) : agent)
+                    .foregroundStyle(Self.agentColor(agent))
+                    .frame(width: compact ? 26 : 86, alignment: .leading)
+                    .lineLimit(1)
+            } else if !compact {
+                Color.clear.frame(width: 86, height: 1)
+            }
             if run == nil, !compact {
                 Text(AgentWords.excerpt(line.runTitle, limit: 18))
                     .foregroundStyle(Self.dim.opacity(0.9))
@@ -128,6 +137,21 @@ struct AgentTerminalView: View {
 
     static func plain(_ line: AgentCenter.TerminalLine) -> String {
         let time = line.line.time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        return "\(time)  \(line.runTitle)  [\(line.line.kind.tag)]  \(line.line.text)"
+        let who = line.agent.map { "\($0)  " } ?? ""
+        return "\(time)  \(who)\(line.runTitle)  [\(line.line.kind.tag)]  \(line.line.text)"
+    }
+
+    /// "A2" for "Agent 2", "Or" for the orchestrator: the narrow log of the power access.
+    static func shortAgent(_ label: String) -> String {
+        if label == "Orchestrator" { return "Or" }
+        return "A" + label.filter(\.isNumber)
+    }
+
+    /// One colour per agent number, the orchestrator orange like its mascot.
+    static func agentColor(_ label: String) -> Color {
+        if label == "Orchestrator" { return AgentAvatar.orchestratorColor }
+        let palette: [UInt32] = [0xA996FF, 0x5CC8E8, 0x3FD68F, 0xF2C14C, 0xFF8FB1, 0x8FB8FF]
+        let number = Int(label.filter(\.isNumber)) ?? 1
+        return Color(nsColor: NSColor(hex: palette[(max(1, number) - 1) % palette.count]))
     }
 }

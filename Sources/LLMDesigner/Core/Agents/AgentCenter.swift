@@ -25,6 +25,8 @@ final class AgentCenter {
     var sleepAt: Date?
     /// The chat that drafts new tasks.
     let chat = AgentPlanningChat()
+    /// The lower half of the agents' terminal, where orders start agents at once.
+    let console = AgentConsole()
     /// The task or run the dashboard shows; set by the power access too.
     var selection: AgentSelection?
 
@@ -36,6 +38,7 @@ final class AgentCenter {
     @ObservationIgnored var isClosing = false
     @ObservationIgnored var onHaltChange: ((Bool) -> Void)?
     @ObservationIgnored private var answers: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    @ObservationIgnored private var criteriaAnswers: [UUID: CheckedContinuation<[String], Never>] = [:]
     /// Addresses a run may open: from the person's task text and from its own search results.
     @ObservationIgnored var webEvidence: [UUID: [NormalizedAddress]] = [:]
     @ObservationIgnored let awake = AgentAwake()
@@ -92,6 +95,21 @@ final class AgentCenter {
         runs.records.filter { $0.state == .asking && $0.question != nil }
     }
 
+    /// Orchestrators whose proposed criteria wait for the person.
+    var openProposals: [AgentRun] {
+        runs.records.filter { $0.state == .asking && $0.orchestration?.proposal != nil }
+    }
+
+    /// The orchestrator at work now (the active run, while it is one).
+    var activeOrchestrator: AgentRun? {
+        activeRun.flatMap { $0.isOrchestrator ? $0 : nil }
+    }
+
+    /// The agents an orchestrator's run sent, in the order it sent them.
+    func agents(of orchestratorID: UUID) -> [AgentRun] {
+        runs.records.filter { $0.parentID == orchestratorID }.sorted { $0.queuedAt < $1.queuedAt }
+    }
+
     /// Runs newest first.
     var history: [AgentRun] {
         runs.records.sorted { ($0.startedAt ?? $0.queuedAt) > ($1.startedAt ?? $1.queuedAt) }
@@ -138,6 +156,8 @@ final class AgentCenter {
         var runID: UUID
         var runTitle: String
         var line: AgentLogLine
+        /// "Agent 2", "Orchestrator": who wrote the line.
+        var agent: String?
     }
 
     /// The lines of the recent runs, merged by time; with `run` only that run's.
@@ -145,7 +165,8 @@ final class AgentCenter {
         let chosen = run.flatMap { id in runs.record(id).map { [$0] } } ?? Array(history.prefix(25))
         let lines = chosen.flatMap { run in
             run.log.suffix(limit).enumerated().map { index, line in
-                TerminalLine(id: "\(run.id.uuidString)-\(run.log.count - min(limit, run.log.count) + index)", runID: run.id, runTitle: run.title, line: line)
+                TerminalLine(id: "\(run.id.uuidString)-\(run.log.count - min(limit, run.log.count) + index)", runID: run.id, runTitle: run.title, line: line,
+                             agent: run.agentLabel)
             }
         }
         return Array(lines.sorted { $0.line.time == $1.line.time ? $0.id < $1.id : $0.line.time < $1.line.time }.suffix(limit))
@@ -213,7 +234,51 @@ final class AgentCenter {
         continuation.resume(returning: allow)
     }
 
-    func hasPendingQuestion(_ id: UUID) -> Bool { answers[id] != nil }
+    func hasPendingQuestion(_ id: UUID) -> Bool { answers[id] != nil || criteriaAnswers[id] != nil }
+
+    // MARK: Criteria an orchestrator proposes
+
+    /// The orchestrator proposed criteria: the run waits until the person takes some, all or none of them. Only the
+    /// interface answers; after `questionTimeout` none count, and the orchestrator goes on with the person's own.
+    func askCriteria(_ id: UUID, proposal: [String]) async -> [String] {
+        criteriaAnswers[id]?.resume(returning: [])
+        criteriaAnswers[id] = nil
+        runs.update(id, touch: false) { run in
+            run.state = .asking
+            run.orchestration?.phase = .criteria
+            run.orchestration?.proposal = proposal
+            run.append(.question, "Schlägt \(proposal.count) Akzeptanzkriterien vor und wartet, ob du sie übernimmst.")
+        }
+        runs.saveNow(id)
+        notify("Orchestrator wartet auf dich", "\(run(id)?.title ?? "Ein Orchestrator") schlägt Akzeptanzkriterien vor.")
+        let timeout = questionTimeout
+        let watchdog = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.answerCriteria(id, accepted: [])
+        }
+        let accepted = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                criteriaAnswers[id] = continuation
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answerCriteria(id, accepted: []) }
+        }
+        watchdog.cancel()
+        return accepted
+    }
+
+    /// The person's answer to an orchestrator's proposal: the criteria they take. No action calls this.
+    func answerCriteria(_ id: UUID, accepted: [String]) {
+        guard let continuation = criteriaAnswers.removeValue(forKey: id) else { return }
+        runs.update(id, touch: false) { run in
+            let proposed = run.orchestration?.proposal ?? []
+            run.orchestration?.proposal = nil
+            if run.state == .asking { run.state = .running }
+            run.append(.question, accepted.isEmpty ? "Keinen der Vorschläge übernommen." : "Von dir übernommen: \(accepted.count) von \(proposed.count) Kriterien.")
+        }
+        continuation.resume(returning: accepted)
+    }
 
     // MARK: Sleep after a run
 

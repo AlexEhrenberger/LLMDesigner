@@ -8,6 +8,7 @@ extension ActionRegistry {
         register(AgentsTaskListAction.self)
         register(AgentsTaskReadAction.self)
         register(AgentsTaskCreateAction.self)
+        register(AgentsOrchestratorCreateAction.self)
         register(AgentsTaskUpdateAction.self)
         register(AgentsTaskDeleteAction.self)
         register(AgentsStepAddAction.self)
@@ -176,6 +177,11 @@ struct AgentTaskSummary: Encodable, Sendable {
     var lastRunState: String?
     var origin: String
     var sleepAfter: Bool
+    /// "aufgabe" or "orchestrator".
+    var kind: String
+    /// An orchestrator's criteria that count, and how many rounds it may take.
+    var criteria: [String]?
+    var rounds: Int?
 
     @MainActor
     init(_ task: AgentTask, center: AgentCenter) {
@@ -189,6 +195,9 @@ struct AgentTaskSummary: Encodable, Sendable {
         lastRunState = last?.state.rawValue
         origin = task.origin.rawValue
         sleepAfter = task.options.sleepAfter
+        kind = task.kind.rawValue
+        criteria = task.isOrchestrator ? task.confirmedCriteria : nil
+        rounds = task.isOrchestrator ? task.maxRounds : nil
     }
 }
 
@@ -207,6 +216,14 @@ struct AgentRunSummary: Encodable, Sendable {
     var endedAt: Date?
     var question: String?
     var error: String?
+    /// "Agent 2" or "Orchestrator".
+    var agent: String?
+    /// The orchestrator whose agent this run is.
+    var orchestrator: String?
+    /// An orchestrator's phase, round and criteria met in its last check ("2/3").
+    var phase: String?
+    var round: Int?
+    var criteriaMet: String?
 
     init(_ run: AgentRun) {
         id = run.id.uuidString
@@ -221,8 +238,13 @@ struct AgentRunSummary: Encodable, Sendable {
         branch = run.branch
         startedAt = run.startedAt
         endedAt = run.endedAt
-        question = run.question.map { "\($0.summary): \($0.reason)" }
+        question = run.question.map { "\($0.summary): \($0.reason)" } ?? run.orchestration?.proposal.map { "Vorgeschlagene Kriterien: " + $0.joined(separator: "; ") }
         error = run.error
+        agent = run.agentLabel
+        orchestrator = run.parentID?.uuidString
+        phase = run.orchestration?.phase.rawValue
+        round = run.orchestration?.round
+        criteriaMet = run.orchestration?.lastCheck.map { "\($0.verdicts.filter(\.met).count)/\($0.verdicts.count)" }
     }
 }
 
@@ -831,5 +853,57 @@ struct AgentsPlanAction: LLMDAction {
         return Output(answer: reply.text, draft: draft.map {
             AgentDraftOutput(title: $0.title, goal: $0.goal, steps: $0.steps, schedule: $0.schedule.summary, sleepAfter: $0.sleepAfter)
         })
+    }
+}
+
+struct AgentsOrchestratorCreateAction: LLMDAction {
+    struct Args: Decodable, Sendable {
+        var title: String
+        var goal: String
+        var criteria: [String]?
+        var rounds: Int?
+        var approval: ChatToolApproval?
+        var branch: Bool?
+    }
+    static let descriptor = ActionDescriptor(
+        id: "agents.orchestrator.create", summary: "Legt einen Orchestrator an: ein Ziel mit Akzeptanzkriterien, für das er selbst Agenten plant",
+        kind: .write, security: .localWrite,
+        input: .object([
+            "title": .string("Titel"),
+            "goal": .string("Was am Ende vorliegen soll"),
+            "criteria": .array(of: .string("Ein prüfbares Kriterium"), "Akzeptanzkriterien; von einem Chat oder MCP-Client gelten sie erst, wenn die Person sie bestätigt"),
+            "rounds": .integer("Höchstens so viele Runden (1–10, Standard 3)"),
+            "approval": .choice(ChatToolApproval.allCases.map(\.rawValue), "ask, allowWrites (Standard) oder allowAll; nur die Person"),
+            "branch": .boolean("Auf einem eigenen Git-Branch (Standard ja)"),
+        ], required: ["title", "goal"]),
+        output: .freeObject(),
+        example: #"llmd agents orchestrator create --title Lernkurs --goal "Recherchiere die Photosynthese und mach daraus einen Lernkurs" --criteria '["Mindestens 20 Karteikarten"]'"#,
+        groups: ["agents.core"]
+    )
+    static func preflight(_ args: Args, context: ActionContext) throws -> ActionPreflight {
+        try context.refuseAgents("Orchestratoren")
+        if args.approval != nil, args.approval != .ask { try context.requireThePerson("Die Freigabe eines Orchestrators") }
+        return ActionPreflight(target: args.title)
+    }
+    static func run(_ args: Args, context: ActionContext) async throws -> AgentTaskSummary {
+        let title = args.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let goal = args.goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw RPCError.invalidParams("Der Titel fehlt.") }
+        guard !goal.isEmpty else { throw RPCError.invalidParams("Das Ziel fehlt.") }
+        let criteria = (args.criteria ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var task = AgentTask.orchestrator(title: title, goal: goal, criteria: criteria, rounds: args.rounds ?? AgentTask.defaultRounds)
+        if let branch = args.branch { task.options.usesBranch = branch }
+        if context.writesForeignTasks {
+            // A caller's criteria decide when the orchestrator stops; like its own proposals they count once the person says yes.
+            task.origin = .foreign
+            task.options.approval = .ask
+            for index in task.criteria.indices { task.criteria[index].confirmed = false }
+        } else if let approval = args.approval {
+            task.options.approval = approval
+        }
+        context.app.agents.loadIfNeeded()
+        let created = context.app.createAgentTask(task)
+        recordTaskChange(context, before: nil, id: created.id)
+        return AgentTaskSummary(created, center: context.app.agents)
     }
 }

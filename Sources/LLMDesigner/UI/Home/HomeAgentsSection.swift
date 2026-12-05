@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The start page's agents: a small terminal between the composer and the applications that shows whether models
-/// are at work for the app and what they do, with an animated avatar. A click on a line offers to pause, stop or show
-/// the agent in AgentSteps. The section folds away; whether it is open is kept in the library.
+/// The start page's agents: the split terminal at the top of the page. Above the line, whether models are at work for
+/// the app and what they do, with the animated mascot; a click on a line offers to pause, stop or show the agent in
+/// AgentSteps. Below the line, the orders for the agents. The section folds away; whether it is open is kept in the library.
 struct HomeAgentsSection: View {
     @Environment(AppModel.self) private var app
 
@@ -35,7 +35,7 @@ struct HomeAgentsSection: View {
                     .help("Alle Agenten, Aufgaben und Läufe")
             }
             if app.homeAgentsOpen {
-                AgentsTerminal()
+                AgentConsoleBox()
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -59,6 +59,8 @@ struct AgentsTerminal: View {
     @Environment(AppModel.self) private var app
     /// The narrow form of the power access: a smaller mascot, what an agent does on a line of its own.
     var compact = false
+    /// Part of the split console (`AgentConsoleBox`), which draws the terminal's frame around both halves.
+    var embedded = false
     @State private var selected: UUID?
     private static let tick = 0.12
 
@@ -68,11 +70,12 @@ struct AgentsTerminal: View {
     var body: some View {
         let jobs = app.aiActivity.jobs
         let mood: AgentAvatar.Mood = jobs.isEmpty ? .idle : (jobs.allSatisfy(\.isPaused) ? .paused : .working)
+        let orchestrating = jobs.contains(where: \.isOrchestrator)
         TimelineView(.periodic(from: .now, by: Self.tick)) { context in
             let frame = Int(context.date.timeIntervalSinceReferenceDate / Self.tick)
             HStack(alignment: .top, spacing: compact ? 10 : 14) {
-                AgentAvatar(mood: mood, frame: frame)
-                    .frame(width: compact ? 40 : 56, height: compact ? 40 : 56)
+                AgentAvatar(mood: mood, frame: frame, orchestrator: orchestrating)
+                    .frame(width: compact ? 40 : 64, height: compact ? 40 : 64)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(prompt(jobs))
@@ -107,8 +110,12 @@ struct AgentsTerminal: View {
         .font(.system(size: compact ? 11 : 11.5, design: .monospaced))
         .padding(compact ? 10 : 12)
         .frame(maxWidth: .infinity, minHeight: compact ? 62 : 82, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AgentTerminalView.background))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.07)))
+        .background {
+            if !embedded { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AgentTerminalView.background) }
+        }
+        .overlay {
+            if !embedded { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.07)) }
+        }
         .environment(\.colorScheme, .dark)
         .onChange(of: jobs.map(\.id)) { _, ids in
             if let selected, !ids.contains(selected) { self.selected = nil }
@@ -117,7 +124,9 @@ struct AgentsTerminal: View {
 
     private func prompt(_ jobs: [AIJob]) -> String {
         let model = app.currentModelId.map { "\($0) · \(app.provider.label)" } ?? app.provider.label
-        return "$ agenten  –  \(model)"
+        // Whether agents of an orchestrator work side by side depends on the source (`AgentParallel`).
+        let mode = app.provider == .cometAPI ? "parallel" : "nacheinander"
+        return "$ agenten  –  \(model) · \(mode)"
     }
 
     @ViewBuilder
@@ -215,6 +224,11 @@ private struct HomeAgentLine: View {
                 Text(AIJobStyle.sign(job, frame: frame))
                     .foregroundStyle(AIJobStyle.color(job))
                     .frame(width: 10)
+                if let label = job.agentLabel {
+                    Text(compact ? AgentTerminalView.shortAgent(label) : label)
+                        .foregroundStyle(AgentTerminalView.agentColor(label))
+                        .fixedSize()
+                }
                 Text(job.title)
                     .foregroundStyle(AgentTerminalView.text)
                     .lineLimit(1)
@@ -302,9 +316,15 @@ struct AgentAvatar: View {
     let mood: Mood
     /// The animation's step, about eight a second.
     let frame: Int
+    /// An orchestrator is at work: the mascot is orange instead of violet.
+    var orchestrator = false
 
-    private static let head = Color(nsColor: NSColor(hex: 0xA996FF))
-    private static let headShade = Color(nsColor: NSColor(hex: 0x7C69D6))
+    static let orchestratorColor = Color(nsColor: NSColor(hex: 0xFF9A3C))
+    private static let violetHead = Color(nsColor: NSColor(hex: 0xA996FF))
+    private static let violetShade = Color(nsColor: NSColor(hex: 0x7C69D6))
+    private static let orangeShade = Color(nsColor: NSColor(hex: 0xD06F1E))
+    private var head: Color { orchestrator ? Self.orchestratorColor : Self.violetHead }
+    private var headShade: Color { orchestrator ? Self.orangeShade : Self.violetShade }
     private static let face = Color(nsColor: NSColor(hex: 0x17142A))
     private static let eye = Color(nsColor: NSColor(hex: 0xEDEDF5))
     private static let pupil = Color(nsColor: NSColor(hex: 0x0B0B0E))
@@ -336,7 +356,7 @@ struct AgentAvatar: View {
             let light: Color = switch mood {
             case .working: Self.glow[(frame / 4) % Self.glow.count]
             case .paused: Theme.warning
-            case .idle: Self.headShade
+            case .idle: headShade
             case .asking: frame % 8 < 4 ? Self.glow[1] : Self.glow[0]
             }
             if mood == .working || mood == .asking {
@@ -344,14 +364,14 @@ struct AgentAvatar: View {
                 context.fill(Path(ellipseIn: halo), with: .color(light.opacity(frame % 4 < 2 ? 0.35 : 0.18)))
             }
             pixel(6.5, 0.5, light, width: 1, height: 1)
-            pixel(6.75, 1.5, Self.headShade, width: 0.5, height: 2)
+            pixel(6.75, 1.5, headShade, width: 0.5, height: 2)
 
             // Head with cut corners, ears and a dark face.
-            pixel(3, 3.5, Self.head, width: 8, height: 1)
-            pixel(2, 4.5, Self.head, width: 10, height: 6)
-            pixel(3, 10.5, Self.head, width: 8, height: 1)
-            pixel(1, 6.5, Self.headShade, width: 1, height: 2)
-            pixel(12, 6.5, Self.headShade, width: 1, height: 2)
+            pixel(3, 3.5, head, width: 8, height: 1)
+            pixel(2, 4.5, head, width: 10, height: 6)
+            pixel(3, 10.5, head, width: 8, height: 1)
+            pixel(1, 6.5, headShade, width: 1, height: 2)
+            pixel(12, 6.5, headShade, width: 1, height: 2)
             pixel(3, 5.5, Self.face, width: 8, height: 4)
 
             // Eyes: looking about and blinking while it works, half shut when paused, closed asleep.
@@ -381,7 +401,7 @@ struct AgentAvatar: View {
                 pixel(8, 7.25, Self.eye.opacity(0.7), width: 2, height: 0.4)
                 // "z" rising beside the head.
                 let rise = CGFloat(frame % 24) / 24
-                let z = Text("z").font(.system(size: unit * 2.6, weight: .bold, design: .monospaced)).foregroundColor(Self.head.opacity(1 - rise))
+                let z = Text("z").font(.system(size: unit * 2.6, weight: .bold, design: .monospaced)).foregroundColor(head.opacity(1 - rise))
                 context.draw(z, at: CGPoint(x: 12.5 * unit + rise * unit, y: (3 - rise * 3) * unit))
             case .asking:
                 // Wide eyes that look up at the person, now and then a blink; a small round mouth.
@@ -403,7 +423,7 @@ struct AgentAvatar: View {
                 context.draw(mark, at: CGPoint(x: 11.6 * unit, y: (1.6 + hover) * unit))
             }
         }
-        .accessibilityLabel(label)
+        .accessibilityLabel(orchestrator ? "Orchestrator: " + label : label)
     }
 
     private var label: String {

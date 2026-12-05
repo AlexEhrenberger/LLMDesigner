@@ -37,6 +37,12 @@ enum Theme {
     static let warning = dynamic(dark: 0xF2B14C, light: 0xC27C0E)
     static let danger = dynamic(dark: 0xFF6B6B, light: 0xD64545)
 
+    /// The start page's drifting violet glow (`HomeBackdrop`). Translucent, so the window's glass still shows: deeper
+    /// and stronger in the dark theme, paler lilac in the light one, where strong violet would grey the text.
+    static let homeGlowDeep = dynamic(dark: NSColor(hex: 0x5B35E8).withAlphaComponent(0.34), light: NSColor(hex: 0x7B5CF0).withAlphaComponent(0.20))
+    static let homeGlowBright = dynamic(dark: NSColor(hex: 0x9A6BFF).withAlphaComponent(0.24), light: NSColor(hex: 0xB49CFF).withAlphaComponent(0.26))
+    static let homeGlowRose = dynamic(dark: NSColor(hex: 0xB04DDB).withAlphaComponent(0.18), light: NSColor(hex: 0xE2B8F5).withAlphaComponent(0.26))
+
     static let inlineCodeBackground = dynamic(dark: NSColor.white.withAlphaComponent(0.08), light: NSColor(hex: 0xEEEBFA))
     static let inlineCodeText = dynamic(dark: 0xE4DAFF, light: 0x5B43D6)
 

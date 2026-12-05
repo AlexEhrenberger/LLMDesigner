@@ -19,6 +19,10 @@ AgentSteps ist das Modul, in dem du agentische Aufgaben definierst, zeitlich ein
 | Wo liegen die Daten? | `AgentSteps/Aufgaben/<id>.json` in Git, `AgentSteps/Protokolle/<id>.json` außerhalb von Git | Person, 15.11. |
 | Was passiert mit dem Branch am Ende? | Automatisch übernehmen (Merge-Commit), Zurücknehmen per Klick | Person, 15.11. |
 | Wie viele Läufe zugleich? | einer; die übrigen warten in der Schlange | Claude: ein Modell, eine Arbeitskopie |
+| Agenten eines Orchestrators zugleich? | mit CometAPI die einer Welle (höchstens 3), mit Kapitsa oder LM Studio nacheinander; alle auf dem Branch des Orchestrators | Person, 04.12. |
+| Wo steht ein Orchestrator? | als Aufgabe mit `"art": "orchestrator"`, seine Agenten als Läufe mit Verweis | Person, 04.12. |
+| Wie oft bessert er nach? | einstellbar, Standard 3 Runden; danach hält er an und fragt | Person, 04.12. |
+| Was tippt man ins Terminal? | einen Auftrag, der sofort startet (eine genannte Zeit speichert ihn für dann) | Person, 04.12. |
 | Wer hat das Modell? | Die Person: Antwortet ein Chat (oder der Planungs-Chat), wartet der Lauf vor seiner nächsten Modellrunde | Claude, nach dem Wunsch „Chats können die Aktivität pausieren“ |
 | Wer beantwortet Fragen eines Laufs? | nur die Oberfläche (Dashboard, Power-Zugriff); keine Action, kein Kanal | E1.3 |
 | Neuer Kanal | `agent` mit eigener Stufe in den Einstellungen (lesen erlaubt, schreiben fragen, destruktiv fragen); die Aufgabe stellt standardmäßig „Änderungen erlauben“ ein | Claude |
@@ -142,4 +146,7 @@ Ohne Git läuft eine Aufgabe ohne Branch; Zurücknehmen geht dann nicht.
 | Leere Dokumente, in die eine KI schreibt, bleiben als „Unbenanntes Dokument“; der Writer-Assistent schreibt am Ende weiter, wenn man das Dokument verlässt | fertig, getestet (`AIActivityTests`, `PresenterDataSafetyTests`) | 04.12.2026 |
 | Tür zwischen Eingabe und Modell (`submitAI`, Wächter `AIGuard`); AgentSteps fragt mit dem Maskottchen: pausieren, anhängen, beenden; angehängte Aufgaben auf Startseite, Power-Zugriff, AgentSteps und im Chat; Terminal auch im Power-Zugriff | fertig, getestet (`AIInputGateTests`); in der laufenden App mit Kapitsa geklickt: Popup im Chat, „Aufgabe anhängen“ (Antwort beginnt von selbst danach), „Aktuelle Aufgabe beenden“, Leiste im Chat, Terminal im Power-Zugriff | 04.12.2026 |
 
-**Offen:** Klicktest der Oberfläche in der laufenden App; Probe über LM Studio (Kapitsa ist geprobt); Chat-Läufe mit Werkzeugen als Lauf im Dashboard (E1.2 für Chat und MCP); eine Modell-Warteschlange für alle Modellaufrufe (E1.1); Frage als Karte im auslösenden Chat.
+| Startseite ohne Chatfeld; geteiltes Terminal (Agenten oben, Auftragszeile unten) auf der Startseite und groß im Power-Zugriff; Aufträge starten sofort; Agenten nummeriert, auch im Protokoll, das alle KI-Agenten zeigt | fertig, getestet (`OrchestratorTests`) | 04.12.2026 |
+| Orchestrator: Ziel, Kriterien, Runden; denkt, schlägt Kriterien vor (gelten erst mit Ja der Person), schickt Agenten in Wellen (CometAPI parallel, höchstens 3), prüft, bessert nach, hält nach der letzten Runde an; oranges Maskottchen, Karte im Power-Zugriff; `agents.orchestrator.create` | fertig, mit `FakeLLMServer` getestet (`OrchestratorTests`); nicht mit einem echten Modell geprobt | 04.12.2026 |
+
+**Offen:** Probe des Orchestrators mit Qwen 3.5 9B und 27B; Klicktest der Oberfläche in der laufenden App; Probe über LM Studio (Kapitsa ist geprobt); Chat-Läufe mit Werkzeugen als Lauf im Dashboard (E1.2 für Chat und MCP); eine Modell-Warteschlange für alle Modellaufrufe (E1.1); Frage als Karte im auslösenden Chat.

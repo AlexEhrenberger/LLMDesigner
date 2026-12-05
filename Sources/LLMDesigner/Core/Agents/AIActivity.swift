@@ -150,6 +150,17 @@ final class AIJob: Identifiable {
     var isBackground = false
     /// Work that writes into an open editor as it comes can only finish or stop.
     var isPausable = true
+    /// "Agent 1", "Agent 2" …: the lowest number free when it started, so the person can tell agents apart in the
+    /// terminal and the log. Background work and orchestrators have none.
+    var number: Int?
+    /// An orchestrator of AgentSteps: it plans and hands work to numbered agents, and shows the orange mascot.
+    var isOrchestrator = false
+
+    /// How the terminal and the log name it.
+    var agentLabel: String? {
+        if isOrchestrator { return "Orchestrator" }
+        return number.map { "Agent \($0)" }
+    }
 
     @ObservationIgnored var stopAction: (() -> Void)?
     @ObservationIgnored var pauseAction: ((Bool) -> Void)?
@@ -238,6 +249,24 @@ final class AIActivity {
         jobs.first { $0.id == id } ?? ended.first { $0.id == id }
     }
 
+    // MARK: Numbers
+
+    /// Numbers handed out for work that starts a moment later (a run whose record notes its number first).
+    @ObservationIgnored private var reservedNumbers: Set<Int> = []
+
+    /// The lowest number no working agent has: a finished agent's number comes free again, so the numbers stay small.
+    func freeNumber() -> Int {
+        let taken = Set(jobs.compactMap(\.number)).union(reservedNumbers)
+        return (1...).first { !taken.contains($0) }!
+    }
+
+    /// A number for work that `track`s itself a moment later with it.
+    func reserveNumber() -> Int {
+        let number = freeNumber()
+        reservedNumbers.insert(number)
+        return number
+    }
+
     var isWorking: Bool { !jobs.isEmpty }
 
     // MARK: Work with a name
@@ -246,13 +275,17 @@ final class AIActivity {
     /// work's own way to stop (it cancels its task); without it the task `track` runs the work in is cancelled.
     /// Work that starts work of its own (a chat starting a research) gets two agents.
     func track(_ title: String, symbol: String, pausable: Bool = true, stop: (() -> Void)? = nil, pause: ((Bool) -> Void)? = nil,
-               open: (() -> Void)? = nil, agentRun: UUID? = nil, operation: @escaping @MainActor () async -> Void) async {
+               open: (() -> Void)? = nil, agentRun: UUID? = nil, number: Int? = nil, orchestrator: Bool = false,
+               operation: @escaping @MainActor () async -> Void) async {
         let job = AIJob(title: title, symbol: symbol, isSingleRequest: false)
         job.stopAction = stop
         job.pauseAction = pause
         job.openAction = open
         job.agentRunID = agentRun
         job.isPausable = pausable
+        job.isOrchestrator = orchestrator
+        if !orchestrator { job.number = number ?? freeNumber() }
+        if let number { reservedNumbers.remove(number) }
         adopt(job)
         jobs.append(job)
         let work = Task { @MainActor in
@@ -323,6 +356,7 @@ final class AIActivity {
             job = AIJob(title: info.purpose ?? "KI-Anfrage", symbol: "sparkles", isSingleRequest: true)
             job.isStreaming = info.streaming
             job.isBackground = info.purpose.map(AIJob.backgroundPurposes.contains) ?? false
+            if !job.isBackground { job.number = freeNumber() }
             adopt(job)
             jobs.append(job)
         }

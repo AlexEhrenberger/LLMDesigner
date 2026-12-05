@@ -216,7 +216,12 @@ llmd agents run pause --id 1a2b3c4d
 llmd agents run undo --id 1a2b3c4d
 llmd agents halt --halted true
 llmd agents plan --description "Jeden Freitag um 17 Uhr einen Wochenrückblick aus meinen Notes"
+llmd agents orchestrator create --title Lernkurs --goal "Recherchiere die Photosynthese und mach daraus einen Lernkurs" \
+  --criteria '["Mindestens 20 Karteikarten"]' --rounds 3
+llmd agents run start --task Lernkurs
 ```
+
+`agents.orchestrator.create` legt einen Orchestrator an: Ziel, Akzeptanzkriterien, höchstens so viele Runden. Er plant seine Agenten selbst; ihre Läufe nennen ihn in `orchestrator`, `agents.run.read` zeigt `agent` („Agent 2“, „Orchestrator“), `phase`, `round` und `criteriaMet`. Kriterien, die ein Chat oder MCP-Client mitgibt, gelten wie die Vorschläge des Orchestrators erst, wenn die Person sie in der App bestätigt.
 
 `agents.activity.list` zeigt, wofür die KI gerade arbeitet – jede Anfrage an ein Modell, ob Chat-Antwort, Recherche oder Lauf –, mit `--ended true` auch, was zuletzt endete: ID, Name, Zustand (`läuft`, `pausiert`, `fertig`, `fehler`, `gestoppt`), was er gerade tut, Anfragen, Modell, Quelle und bei einem Lauf dessen ID (`run`). `agents.activity.pause`, `agents.activity.resume` und `agents.activity.stop` wirken auf einen davon über `--id`, wie Pause und Mülleimer auf der Startseite. Agenten können das nicht; `resume` fragt aus Chat und MCP nach, weil der Agent danach wieder selbstständig arbeitet. Eine einzelne Antwort, die gerade erscheint, lässt sich nicht pausieren, nur stoppen. Unter `waiting` stehen die Aufgaben, die die Person an einer Eingabestelle angehängt hat, während Agenten arbeiten: ID, Name, Quelle („Chat“, „Writer Studio“ …), worauf sie warten und seit wann. Actions selbst gehen nicht durch diese Frage; sie arbeiten sofort.
 

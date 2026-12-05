@@ -47,7 +47,10 @@ extension AppModel {
         agents.cancelSleep()
         if let observer = agents.wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         if let runner = agents.runner {
-            if let id = agents.activeRunID { agents.answer(id, allow: false) }
+            if let id = agents.activeRunID {
+                agents.answer(id, allow: false)
+                for child in agents.agents(of: id) { agents.answer(child.id, allow: false) }
+            }
             runner.cancel()
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await runner.value }
@@ -63,7 +66,7 @@ extension AppModel {
 
     /// A chat answering (in any window) or the planning chat thinking: the person has the model, the run waits.
     var personUsesModel: Bool {
-        agents.personUsesModelOverride ?? (!streamingMessageIDs.isEmpty || agents.chat.isWorking)
+        agents.personUsesModelOverride ?? (!streamingMessageIDs.isEmpty || agents.chat.isWorking || agents.console.isWorking)
     }
 
     // MARK: Schedule and queue
@@ -90,8 +93,12 @@ extension AppModel {
     @discardableResult
     func enqueueAgentRun(_ taskID: UUID, trigger: AgentRun.Trigger, at time: Date = Date()) throws -> AgentRun {
         guard let task = agents.task(taskID) else { throw AgentError.notFound("Die Aufgabe gibt es nicht.") }
-        guard !task.steps.isEmpty else { throw AgentError.invalid("„\(task.title)“ hat noch keine Schritte.") }
-        if let problem = task.steps.compactMap(\.problem).first { throw AgentError.invalid(problem) }
+        if task.isOrchestrator {
+            guard !task.goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AgentError.invalid("„\(task.title)“ hat noch kein Ziel.") }
+        } else {
+            guard !task.steps.isEmpty else { throw AgentError.invalid("„\(task.title)“ hat noch keine Schritte.") }
+            if let problem = task.steps.compactMap(\.problem).first { throw AgentError.invalid(problem) }
+        }
         guard !agents.isActive(taskID) else { throw AgentError.busy("„\(task.title)“ läuft schon oder wartet in der Schlange.") }
         var run = AgentRun(task: task, trigger: trigger)
         run.queuedAt = time
@@ -112,12 +119,21 @@ extension AppModel {
         guard agents.activeRunID == nil, !agents.isHalted, !agents.isClosing, let next = agents.queued.first else { return }
         agents.cancelSleep()
         agents.activeRunID = next.id
+        // Numbered before it starts, so the log of the run says "Agent 2" from its first line. An orchestrator has
+        // no number: it hands out work to numbered agents.
+        let orchestrator = next.isOrchestrator
+        let number = orchestrator ? nil : aiActivity.reserveNumber()
+        agents.runs.update(next.id, touch: false) { run in
+            run.agentNumber = number
+            run.append(.info, number.map { "Agent \($0) übernimmt „\(run.title)“." } ?? "Der Orchestrator übernimmt „\(run.title)“.")
+        }
         // The run is an agent like every model at work: the start page's terminal pauses and stops it the way
         // AgentSteps does.
-        agents.runner = aiTask(next.title, symbol: AgentTask.symbol,
+        agents.runner = aiTask(next.title, symbol: orchestrator ? AgentTask.orchestratorSymbol : AgentTask.symbol,
                                stop: { [weak self] in self?.cancelAgentRun(next.id) },
                                pause: { [weak self] paused in if paused { self?.pauseAgentRun(next.id) } else { self?.resumeAgentRun(next.id) } },
-                               open: { [weak self] in self?.openAgentSteps(.run(next.id)) }, agentRun: next.id) { [weak self] in
+                               open: { [weak self] in self?.openAgentSteps(.run(next.id)) }, agentRun: next.id,
+                               number: number, orchestrator: orchestrator) { [weak self] in
             await self?.executeAgentRun(next.id)
             guard let self else { return }
             self.agents.activeRunID = nil
@@ -150,7 +166,7 @@ extension AppModel {
         case failed(String)
     }
 
-    private func executeAgentRun(_ id: UUID) async {
+    func executeAgentRun(_ id: UUID) async {
         guard let first = agents.run(id) else { return }
         let resuming = first.startedAt != nil
         agents.runs.update(id, touch: false) { run in
@@ -159,7 +175,11 @@ extension AppModel {
             run.endedAt = nil
             run.error = nil
             run.pauseReason = nil
-            run.append(.info, resuming ? "Lauf geht weiter: „\(run.title)“" : "Lauf gestartet: „\(run.title)“ – \(run.steps.count) Schritte")
+            if let course = run.orchestration {
+                run.append(.info, resuming ? "Orchestrator geht weiter: „\(run.title)“" : "Orchestrator gestartet: „\(run.title)“ – höchstens \(course.maxRounds) Runden, \(course.criteria.count) Kriterien von dir")
+            } else {
+                run.append(.info, resuming ? "Lauf geht weiter: „\(run.title)“" : "Lauf gestartet: „\(run.title)“ – \(run.steps.count) Schritte")
+            }
         }
         agents.awake.hold("AgentSteps: \(first.title)")
         agents.log(id, .info, "Der Mac bleibt wach, solange der Agent arbeitet.")
@@ -177,7 +197,10 @@ extension AppModel {
             if first.hadSensitive { state.markSensitive() }
 
             try await agentPrepareGit(id)
-            for index in first.plan.indices {
+            if first.isOrchestrator {
+                try await runOrchestration(id, registry: registry)
+            }
+            for index in first.plan.indices where !first.isOrchestrator {
                 guard let run = agents.run(id), run.steps.indices.contains(index) else { break }
                 if run.steps[index].state == .done || run.steps[index].state == .skipped { continue }
                 try await agentCheckpoint(id)
@@ -219,6 +242,11 @@ extension AppModel {
                 run.state = .failed
                 run.error = failure
                 run.append(.error, "Beendet mit Fehler: \(failure)")
+            } else if let course = run.orchestration {
+                run.state = .finished
+                run.orchestration?.phase = .done
+                let met = course.lastCheck.map { "\($0.verdicts.filter(\.met).count) von \($0.verdicts.count) Kriterien erfüllt" } ?? "ohne Prüfung"
+                run.append(.done, "Orchestrator fertig nach \(course.round) \(course.round == 1 ? "Runde" : "Runden"): \(met), \(run.doneCount) Agenten erledigt.")
             } else {
                 run.state = .finished
                 run.append(.done, "Fertig: \(run.doneCount) von \(run.steps.count) Schritten erledigt.")
@@ -310,7 +338,7 @@ extension AppModel {
 
     // MARK: Model steps
 
-    private func agentModel(for run: AgentRun) throws -> (client: LLMClient, model: LMModel) {
+    func agentModel(for run: AgentRun) throws -> (client: LLMClient, model: LMModel) {
         if let wanted = run.options.model, let client {
             return (client, models.first { $0.id == wanted } ?? LMModel(id: wanted))
         }
@@ -580,7 +608,7 @@ extension AppModel {
     private func agentPrepareGit(_ id: UUID) async throws {
         guard let run = agents.run(id) else { return }
         guard run.options.usesBranch else {
-            agents.log(id, .git, "Ohne eigenen Branch (so eingestellt).")
+            agents.log(id, .git, run.parentID != nil ? "Arbeitet auf dem Branch des Orchestrators; er committet nach diesem Agenten." : "Ohne eigenen Branch (so eingestellt).")
             return
         }
         guard git.isEnabled else {
@@ -640,7 +668,7 @@ extension AppModel {
 
     /// What changed before a step and not by the run (the person kept working) gets a commit of its own, so the
     /// step's commit, and taking the run back, is only the run's.
-    private func agentCommitPersonChanges(_ id: UUID) async throws {
+    func agentCommitPersonChanges(_ id: UUID) async throws {
         guard let run = agents.run(id), let branch = run.branch, run.mergeCommit == nil, git.isEnabled else { return }
         saveEverythingForGit()
         await git.refresh()
@@ -653,7 +681,7 @@ extension AppModel {
     }
 
     /// One commit per step, with `Auftrag:`, `Schritt:` and `Lauf:`; the Git Studio marks such commits as an agent's.
-    private func agentCommitStep(_ id: UUID, index: Int, label: String? = nil) async throws {
+    func agentCommitStep(_ id: UUID, index: Int, label: String? = nil) async throws {
         guard let run = agents.run(id), let branch = run.branch, run.mergeCommit == nil, git.isEnabled, run.steps.indices.contains(index) else { return }
         saveEverythingForGit()
         await git.refresh()
@@ -749,13 +777,21 @@ extension AppModel {
             run.pauseReason = "Von dir angehalten."
             run.append(.pause, "Angehalten. Der Lauf wartet, bis du ihn fortsetzt.")
         }
+        // An orchestrator's agents hold with it, through their own agents so the terminal shows them paused.
+        for child in agents.agents(of: id) where child.state == .running {
+            if let job = aiActivity.jobs.first(where: { $0.agentRunID == child.id }) { aiActivity.pause(job.id) } else { pauseAgentRun(child.id) }
+        }
     }
 
     func resumeAgentRun(_ id: UUID) {
         guard let run = agents.run(id) else { return }
+        for child in agents.agents(of: id) where child.state == .paused {
+            if let job = aiActivity.jobs.first(where: { $0.agentRunID == child.id && $0.isPaused }) { aiActivity.resume(job.id) } else { resumeAgentRun(child.id) }
+        }
         if run.state == .paused {
             agents.runs.update(id, touch: false) { run in
-                run.state = run.startedAt == nil || self.agents.activeRunID != id ? .queued : .running
+                // An orchestrator's agent goes on inside its orchestrator, never through the queue.
+                run.state = run.parentID != nil ? .running : (run.startedAt == nil || self.agents.activeRunID != id ? .queued : .running)
                 run.pauseReason = nil
                 run.append(.pause, "Fortgesetzt.")
             }
@@ -778,6 +814,8 @@ extension AppModel {
         guard let run = agents.run(id), run.state.isActive else { return }
         if agents.activeRunID == id {
             agents.answer(id, allow: false)
+            // A question of one of its agents would hold the orchestrator; it counts as a no.
+            for child in agents.agents(of: id) { agents.answer(child.id, allow: false) }
             agents.runner?.cancel()
         } else {
             agents.runs.update(id, touch: false) { run in
@@ -930,18 +968,7 @@ extension AppModel {
             guard let self else { return }
             defer { chat.isWorking = false }
             do {
-                let (client, model) = try self.studioModel()
-                var messages = [ChatPayloadMessage(role: "system", content: AgentPlanner.systemPrompt(draft: chat.draft, status: self.agentStatusLine))]
-                for entry in chat.messages.suffix(12) {
-                    messages.append(ChatPayloadMessage(role: entry.role == .person ? "user" : "assistant", content: entry.text))
-                }
-                let raw = try await client.complete(model: model.id, messages: messages, temperature: 0.3, maxTokens: 2_500,
-                                                    orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON), purpose: "Aufgabe planen (AgentSteps)")
-                try Task.checkCancellation()
-                var reply = AgentPlanner.parse(raw, previous: chat.draft)
-                if reply.intent == .draft {
-                    reply.draft = AgentPlanner.applyWords(reply.draft, personTexts: chat.messages.filter { $0.role == .person }.map(\.text))
-                }
+                let reply = try await self.planAgentTask(history: chat.messages.map { ($0.role == .person, $0.text) }, draft: chat.draft)
                 chat.draft = reply.draft
                 chat.messages.append(.init(role: .assistant, text: reply.text))
                 self.applyAgentChatIntent(reply.intent)
@@ -950,6 +977,27 @@ extension AppModel {
                 chat.error = error.localizedDescription
             }
         }
+    }
+
+    /// One answer of the planner: a draft, or pausing, resuming or stopping the agents. `console` is the agents'
+    /// terminal, whose orders start at once.
+    func planAgentTask(history: [(person: Bool, text: String)], draft: AgentDraft?, console: Bool = false) async throws -> AgentPlanner.Reply {
+        let (client, model) = try studioModel()
+        var messages = [ChatPayloadMessage(role: "system", content: AgentPlanner.systemPrompt(draft: draft, status: agentStatusLine, console: console))]
+        for entry in history.suffix(12) {
+            messages.append(ChatPayloadMessage(role: entry.person ? "user" : "assistant", content: entry.text))
+        }
+        let raw = try await client.complete(model: model.id, messages: messages, temperature: 0.3, maxTokens: 2_500,
+                                            orderedSchema: ("agentenaufgabe", AgentPlanner.schemaJSON),
+                                            purpose: console ? "Auftrag planen (Terminal)" : "Aufgabe planen (AgentSteps)")
+        try Task.checkCancellation()
+        var reply = AgentPlanner.parse(raw, previous: draft)
+        if reply.intent == .draft {
+            // Only the latest order counts for times in the terminal: an earlier "jeden Freitag" isn't this order's.
+            let texts = history.filter(\.person).map(\.text)
+            reply.draft = AgentPlanner.applyWords(reply.draft, personTexts: console ? Array(texts.suffix(1)) : texts)
+        }
+        return reply
     }
 
     private func applyAgentChatIntent(_ intent: AgentPlanner.Intent) {
