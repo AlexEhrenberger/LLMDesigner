@@ -67,7 +67,7 @@ final class ImageGeneratorModel {
         )
         do {
             let answer = try await client.complete(
-                model: model, messages: ImagePromptBuilder.messages(for: request), temperature: 0.7, maxTokens: 900
+                model: model, messages: ImagePromptBuilder.messages(for: request), temperature: 0.7, maxTokens: 900, purpose: "Bildbeschreibung schreiben"
             )
             let result = try ImagePromptBuilder.parse(answer)
             info.prompt = result.prompt

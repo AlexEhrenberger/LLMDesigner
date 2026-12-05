@@ -135,7 +135,14 @@ extension AppModel {
             build.queue.append(CourseBuildCenter.Job(course: courseID, lesson: id))
         }
         guard build.task == nil, !build.queue.isEmpty else { return }
-        build.task = Task { [weak self] in
+        build.task = courseBuildTask()
+    }
+
+    /// The creation as an agent: stopping it is "Abbrechen".
+    private func courseBuildTask() -> Task<Void, Never> {
+        aiTask("Lektionen erstellen", symbol: StudioApplication.learning.symbol,
+               stop: { [weak self] in self?.cancelCourseBuild() },
+               open: { [weak self] in self?.openLearningStudio() }) { [weak self] in
             await self?.runCourseBuild()
         }
     }
@@ -179,7 +186,7 @@ extension AppModel {
         learning.saveAll()
         // Lessons queued while this one was being stopped start again.
         if !build.queue.isEmpty {
-            build.task = Task { [weak self] in await self?.runCourseBuild() }
+            build.task = courseBuildTask()
         }
     }
 
@@ -193,6 +200,7 @@ extension AppModel {
             courseBuild.step = step
             courseBuild.fraction = 0
             courseBuild.detail = step.label
+            noteAI("\(lesson.title): \(step.label)")
             switch step {
             case .reading: try await readLesson(job.course, job.lesson)
             case .summary: try await writeLessonSummary(job.course, job.lesson)

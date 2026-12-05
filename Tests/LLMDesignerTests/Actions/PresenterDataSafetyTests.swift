@@ -115,6 +115,31 @@ struct PresenterDataSafetyTests {
         }
     }
 
+    @Test func anEmptyPresentationLeftWhileTheModelMakesItStays() async throws {
+        try await withServer { server in
+            server.respond = Self.answers
+            let presentation = WriterDocument.newPresentation()
+            h.app.documents.insert(presentation, at: 0)
+            let id = presentation.id
+            h.app.selectDocument(id)
+            h.app.generatePresentation(id, instruction: "Wasser", withNotes: false, presents: false)
+            // The person goes elsewhere while the model outlines: the presentation stays for the slides to come.
+            h.app.closeDocument()
+            #expect(h.app.document(id)?.displayTitle == "Unbenannte Präsentation")
+            await h.app.deckGenerationTask?.value
+            #expect(deck(id).slides.contains { $0.markdown.hasPrefix("# Erste Folie") })
+            #expect(!h.app.isAIWorking(onDocument: id))
+        }
+    }
+
+    @Test func anEmptyPresentationLeftWithoutTheModelGoes() {
+        let presentation = WriterDocument.newPresentation()
+        h.app.documents.insert(presentation, at: 0)
+        h.app.selectDocument(presentation.id)
+        h.app.closeDocument()
+        #expect(h.app.document(presentation.id) == nil)
+    }
+
     @Test func theModelLeavesASlideThePersonChanged() async throws {
         try await withServer { server in
             let id = emptyDeck()

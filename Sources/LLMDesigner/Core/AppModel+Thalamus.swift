@@ -117,7 +117,7 @@ extension AppModel {
                     model: job.model,
                     messages: ThalamusClassifier.requestMessages(for: job, knownCategories: library.categories),
                     temperature: 0.2, maxTokens: 1_000,
-                    jsonSchema: (ThalamusClassifier.schemaName, ThalamusClassifier.schema)
+                    jsonSchema: (ThalamusClassifier.schemaName, ThalamusClassifier.schema), purpose: "Gedächtnis sortiert die Frage"
                 )
                 try Task.checkCancellation()
                 (entry, stored) = try ThalamusClassifier.parse(answer, job: job, knownCategories: library.categories)
@@ -278,7 +278,7 @@ extension AppModel {
             do {
                 let answer = try await client.complete(
                     model: model, messages: ThalamusConsolidator.requestMessages(for: job), temperature: 0.2, maxTokens: 3_000,
-                    jsonSchema: (ThalamusConsolidator.schemaName, ThalamusConsolidator.schema)
+                    jsonSchema: (ThalamusConsolidator.schemaName, ThalamusConsolidator.schema), purpose: "Gedächtnis verdichten"
                 )
                 try Task.checkCancellation()
                 // New impressions may have come in meanwhile; only the consolidated ones are removed.

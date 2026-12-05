@@ -347,14 +347,14 @@ enum WriterMermaid {
     @MainActor
     static func written(client: LLMClient, model: String, description: String, type: DiagramType?, context: String, current: String?) async throws -> String {
         let messages = messages(description: description, type: type, context: context, current: current)
-        var answer = code(inAnswer: try await client.complete(model: model, messages: messages, temperature: 0.3, maxTokens: 2_000))
+        var answer = code(inAnswer: try await client.complete(model: model, messages: messages, temperature: 0.3, maxTokens: 2_000, purpose: "Diagramm schreiben"))
         for _ in 0..<2 {
             do {
                 _ = try await MermaidRenderer.shared.render(answer, palette: .light)
                 break
             } catch {
                 let repaired = try await client.complete(
-                    model: model, messages: repairMessages(code: answer, error: error.localizedDescription), temperature: 0.2, maxTokens: 2_000
+                    model: model, messages: repairMessages(code: answer, error: error.localizedDescription), temperature: 0.2, maxTokens: 2_000, purpose: "Diagramm reparieren"
                 )
                 answer = code(inAnswer: repaired)
             }

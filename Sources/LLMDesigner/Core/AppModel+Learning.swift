@@ -350,7 +350,7 @@ extension AppModel {
         guard let course = learning.course(courseID) else { throw LLMError.server("Den Kurs gibt es nicht mehr.") }
         let (text, title) = try await courseMaterialForModel(course, material: materialID)
         let answer = try await studioComplete(system: LearningPrompts.sheetSystem, user: LearningPrompts.sheetRequest(course: course.displayName, title: title, material: text),
-                                              temperature: 0.3, maxTokens: 4_000)
+                                              temperature: 0.3, maxTokens: 4_000, purpose: "Lernzettel schreiben")
         guard !answer.isEmpty else { throw LLMError.server("Das Modell hat keinen Lernzettel geschrieben.") }
         var document = WriterDocument()
         document.title = "Lernzettel: \(title)"
@@ -373,7 +373,7 @@ extension AppModel {
         let existing = course.cards.suffix(60).map(\.front)
         let answer = try await studioComplete(system: LearningPrompts.cardsSystem,
                                               user: LearningPrompts.cardsRequest(course: course.displayName, title: title, material: text, count: count, existing: existing),
-                                              temperature: 0.4, maxTokens: 4_000)
+                                              temperature: 0.4, maxTokens: 4_000, purpose: "Karteikarten erstellen")
         let cards = LearningPrompts.parseCards(answer, material: materialID)
         guard !cards.isEmpty else { throw LLMError.server("Aus der Antwort ließen sich keine Karten lesen.") }
         learning.courses.update(courseID) { $0.cards += cards }
@@ -389,7 +389,7 @@ extension AppModel {
         let asked = session.items.map(\.question)
         let answer = try await studioComplete(system: LearningPrompts.quizSystem,
                                               user: LearningPrompts.quizQuestion(course: course.displayName, material: text, asked: asked),
-                                              temperature: 0.7, maxTokens: 600)
+                                              temperature: 0.7, maxTokens: 600, purpose: "Abfrage vorbereiten")
         let question = answer.trimmingCharacters(in: CharacterSet(charactersIn: "\"„“ \n"))
         guard !question.isEmpty else { throw LLMError.server("Das Modell hat keine Frage gestellt.") }
         let item = QuizItem(question: question)
@@ -406,7 +406,7 @@ extension AppModel {
         let (text, _) = try await courseMaterialForModel(course, material: session.material, allowCardsOnly: true)
         let reply = try await studioComplete(system: LearningPrompts.quizSystem,
                                              user: LearningPrompts.quizGrade(question: item.question, answer: answer, material: text),
-                                             temperature: 0.2, maxTokens: 900)
+                                             temperature: 0.2, maxTokens: 900, purpose: "Antwort bewerten")
         let parsed = StudioJSON.object(in: reply)
         let verdict = (parsed?["bewertung"] as? String).flatMap { QuizItem.Verdict(rawValue: $0.lowercased()) } ?? .teilweise
         learning.courses.update(courseID) { course in

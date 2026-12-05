@@ -64,7 +64,7 @@ struct DeckActivityCard: View {
                 let missingNotes = slides.filter { generation.created.contains($0.id) && $0.notes.isEmpty }.map(\.id)
                 if !missingNotes.isEmpty, writingNotes == 0 {
                     SmallActionButton(title: "Moderatorenkarten schreiben", symbol: "text.bubble") {
-                        app.writeSpeakerNotes(document.id, slides: missingNotes)
+                        app.askWriteSpeakerNotes(document.id, slides: missingNotes)
                     }
                 }
                 SmallActionButton(title: "Rückgängig", symbol: "arrow.uturn.backward") { app.undoDeckGeneration(undoManager: MainWindow.window?.undoManager) }
@@ -171,7 +171,7 @@ struct SpeakerNotesCard: View {
                     .help("Die Karte von vorher zurückholen; ein zweiter Klick bringt die neue wieder")
                 }
                 SmallActionButton(title: slide.notes.isEmpty ? "Schreiben lassen" : "Neu schreiben", symbol: "sparkles") {
-                    app.writeSpeakerNotes(document.id, slides: [slide.id])
+                    app.askWriteSpeakerNotes(document.id, slides: [slide.id])
                 }
                 .disabled(isWriting)
                 .help("Die KI schreibt, was zu dieser Folie gesagt wird – passend zu den Folien davor und danach")

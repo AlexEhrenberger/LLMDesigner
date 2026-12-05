@@ -227,8 +227,8 @@ private struct ResearchPage: View {
                         start()
                     }
                     .disabled(item.nodes.isEmpty || item.phase.isRunning)
-                    Button("Von vorn (Fokus behalten)", systemImage: "arrow.counterclockwise") { app.restartResearch(researchID) }
-                    Button("Von vorn mit neuer Rückfrage", systemImage: "questionmark.circle") { app.restartResearch(researchID, keepFocus: false) }
+                    Button("Von vorn (Fokus behalten)", systemImage: "arrow.counterclockwise") { app.askRestartResearch(researchID) }
+                    Button("Von vorn mit neuer Rückfrage", systemImage: "questionmark.circle") { app.askRestartResearch(researchID, keepFocus: false) }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -241,7 +241,8 @@ private struct ResearchPage: View {
     }
 
     private func start() {
-        notice = app.startResearch(researchID)
+        notice = nil
+        app.askStartResearch(researchID) { notice = $0 }
     }
 
     private func runningCard(_ progress: ResearchProgress, item: Research) -> some View {

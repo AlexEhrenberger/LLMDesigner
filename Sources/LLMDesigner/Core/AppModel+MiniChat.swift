@@ -133,7 +133,7 @@ extension AppModel {
             miniChat.chatID = chat.id
             chatID = chat.id
         }
-        ask(text, images: images, documents: documents, in: chatID, model: modelId)
+        ask(text, images: images, documents: documents, in: chatID, model: modelId, from: .miniChat)
     }
 
     func stopMiniChat() {

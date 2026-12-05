@@ -46,6 +46,7 @@ final class ActionRegistry {
         registry.registerChatActions()
         registry.registerGitActions()
         registry.registerAgentActions()
+        registry.registerAIActivityActions()
         return registry
     }
 

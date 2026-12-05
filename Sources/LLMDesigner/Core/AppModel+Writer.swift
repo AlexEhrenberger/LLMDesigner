@@ -158,7 +158,8 @@ extension AppModel {
             editingSlideTextArea = false
         }
         selectedDocumentID = nil
-        if let document = document(id), document.isEmpty, !document.hasCustomTitle {
+        // Left empty it goes, unless a model is writing into it: then it stays as „Unbenanntes Dokument“.
+        if let document = document(id), document.isEmpty, !document.hasCustomTitle, !isAIWorking(onDocument: id) {
             deleteDocument(id)
         } else {
             saveDocument(id)
@@ -265,7 +266,7 @@ extension AppModel {
             do {
                 let answer = try await client.complete(
                     model: model, messages: request, temperature: 0.1, maxTokens: 1_500,
-                    jsonSchema: (DocumentOutlineBuilder.schemaName, DocumentOutlineBuilder.schema)
+                    jsonSchema: (DocumentOutlineBuilder.schemaName, DocumentOutlineBuilder.schema), purpose: "Gliederung des Dokuments"
                 )
                 let outline = try DocumentOutlineBuilder.parse(answer, markdown: markdown, model: model)
                 // Written into the stored document without touching its text or date.

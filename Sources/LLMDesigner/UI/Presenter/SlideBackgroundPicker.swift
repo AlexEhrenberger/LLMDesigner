@@ -524,8 +524,9 @@ struct SlideBackgroundGeneratorSheet: View {
         progress = "Das Modell beschreibt das Bild …"
         task = Task {
             do {
-                try await app.generateSlideBackgrounds(documentID, request) { progress = $0 }
-                dismiss()
+                let input = AIInput(text: "Folienhintergründe gestalten", title: "Folienhintergründe gestalten", symbol: "photo.on.rectangle", origin: .presenter, documentID: documentID)
+                let made: Void? = try await app.gateAI(input) { try await app.generateSlideBackgrounds(documentID, request) { progress = $0 } }
+                if made != nil { dismiss() }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }

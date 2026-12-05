@@ -5,6 +5,11 @@ struct ChatScreen: View {
     @Environment(AppModel.self) private var app
     @State private var isDropTarget = false
 
+    /// The same condition that puts `HomeView` on screen below.
+    private var showsHome: Bool {
+        (app.selectedChat?.messages.isEmpty ?? true) && app.homeOpen && app.selectedChatID == nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
@@ -24,7 +29,16 @@ struct ChatScreen: View {
                 EmptyChatView()
             }
         }
-        .background(Theme.canvas)
+        .background {
+            ZStack {
+                Theme.canvas
+                // Behind the top bar too, so the whole start page glows, not just the part below the bar.
+                if showsHome {
+                    HomeBackdrop().transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.35), value: showsHome)
+        }
         .onDrop(of: [.fileURL, .image, .utf8PlainText, .plainText], delegate: ChatDropDelegate(isImageTarget: $isDropTarget, onImages: dropImages) { text in
             // Text (from the power access, another app) goes to the end of the message being written.
             let draft = app.draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -423,6 +437,7 @@ private struct ComposerArea: View {
         @Bindable var app = app
 
         VStack(spacing: 8) {
+            AIWaitingChatBar(chatID: app.selectedChatID)
             ComposerView(
                 text: $app.draft,
                 placeholder: placeholder,

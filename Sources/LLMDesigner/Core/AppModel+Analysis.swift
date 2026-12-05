@@ -111,7 +111,9 @@ extension AppModel {
         analysisErrors[id] = nil
         analysisProgress[id] = ContentAnalysisProgress(current: initialPlan.first, pending: Array(initialPlan.dropFirst()))
 
-        let task = Task { [weak self] in
+        let task = aiTask("Inhaltsanalyse „\(document.displayTitle)“", symbol: "doc.text.magnifyingglass",
+                          stop: { [weak self] in self?.cancelAnalysis(id) },
+                          open: { [weak self] in self?.selectDocument(id) }) { [weak self] in
             var plan = initialPlan
             var analysis = start
             var index = 0

@@ -87,8 +87,13 @@ enum AgentPlanner {
         """
     }
 
-    static func systemPrompt(draft: AgentDraft?, status: String, now: Date = Date()) -> String {
+    /// `console`: the order comes from the agents' terminal and starts at once, so the model plans instead of asking.
+    static func systemPrompt(draft: AgentDraft?, status: String, console: Bool = false, now: Date = Date()) -> String {
         let groups = AgentToolbox.groups.map { "- \($0.id): \($0.label)" }.joined(separator: "\n")
+        let terminal = console ? """
+
+        Die Person tippt im Terminal der Agenten einen Auftrag, und der Plan startet sofort. Darum: Ist es ein Auftrag, antworte mit absicht „entwurf“ und einem vollständigen Plan, ohne nachzufragen; triff fehlende Annahmen selbst (Länge, Titel, Ton) und nenne sie in der antwort. Bezieht sich der Auftrag auf einen früheren („daraus“, „das“), plane mit dem, was jener angelegt hat. Eine Präsentation aus einem Text: erst das Dokument im Writer, dann ein Schritt mit presenter.core, der die Folien aus diesem Dokument macht.
+        """ : ""
         return """
         Du hilfst der Person, in der App LLM Designer eine agentische Aufgabe zu planen. Ein kleines Sprachmodell führt sie später allein aus, Schritt für Schritt, jeder Schritt mit frischem Kopf.
         Regeln für den Plan:
@@ -102,7 +107,7 @@ enum AgentPlanner {
         7. antwort: ein bis drei Sätze an die Person, auf Deutsch. Fehlt etwas Wichtiges, frage danach.
         Heute ist \(now.formatted(date: .complete, time: .shortened)).
         Bisheriger Entwurf: \(draft.map(describe) ?? "keiner")
-        Stand der Agenten: \(status)
+        Stand der Agenten: \(status)\(terminal)
         """
     }
 

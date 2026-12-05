@@ -462,6 +462,11 @@ final class AppModel {
     var homeOpen = true
     /// What was open lately, newest first; the start page lists it (see AppModel+Home.swift).
     var recentItems = RecentItems()
+    /// The agents' terminal on the start page is open; kept in the library's settings.
+    var homeAgentsOpen = true {
+        didSet { if homeAgentsOpen != oldValue { settings.set(homeAgentsOpen, forKey: Self.homeAgentsOpenKey) } }
+    }
+    static let homeAgentsOpenKey = "startseiteAgentenOffen"
     /// What the main area showed at the last look, so only a change is noted.
     @ObservationIgnored var lastHomeItem: RecentItem.Key?
     var searchText = ""
@@ -587,6 +592,14 @@ final class AppModel {
     let agents = AgentCenter(root: AppLibrary.current.url)
     /// AgentSteps' dashboard is shown in the main area.
     var agentStepsOpen = false
+    /// Every model at work for the app, as agents to watch, pause and stop (start page, AgentSteps).
+    let aiActivity = AIActivity()
+    /// Documents a model works on now, with how many agents do. An empty one stays when the person leaves it
+    /// (`closeDocument`), so what the agent writes doesn't go into a document that is gone.
+    @ObservationIgnored var aiDocumentHolds: [WriterDocument.ID: Int] = [:]
+    /// The checks every order from an input passes before its text goes to the model (`submitAI`), in this order.
+    /// More guards go into this list.
+    @ObservationIgnored var aiGuards: [any AIGuard] = [BusyAgentsGuard()]
 
     /// What runs now and would stop if the library reloaded; nil when nothing does.
     var runningWorkDescription: String? {
@@ -793,6 +806,7 @@ final class AppModel {
         pdfSpeakerTemplate = defaults.string(forKey: Keys.pdfSpeakerTemplate) ?? Self.defaultSpeakerTemplate
         pdfOpenAfterExport = defaults.object(forKey: Keys.pdfOpenAfterExport) as? Bool ?? true
         recentItems = RecentItems(propertyList: defaults.object(forKey: RecentItems.settingsKey))
+        homeAgentsOpen = defaults.object(forKey: Self.homeAgentsOpenKey) as? Bool ?? true
         outlinePanelVisible = defaults.object(forKey: Keys.outlinePanelVisible) as? Bool ?? true
         suggestFollowUps = defaults.object(forKey: Keys.suggestFollowUps) as? Bool ?? true
         dictationMode = defaults.string(forKey: Keys.dictationMode).flatMap(DictationMode.init(rawValue:)) ?? .accurate
@@ -909,7 +923,12 @@ final class AppModel {
 
     // MARK: Derived state
 
-    var client: LLMClient? { try? LLMClient(provider: provider, endpoint: endpoint, apiKey: apiKey) }
+    /// The model client of the app; its requests show as agents (`aiActivity`).
+    var client: LLMClient? {
+        guard var client = try? LLMClient(provider: provider, endpoint: endpoint, apiKey: apiKey) else { return nil }
+        client.activity = aiActivity
+        return client
+    }
     var hostDescription: String { client?.hostDescription ?? endpoint }
 
     var chatModels: [LMModel] { models.filter(\.isChatCapable) }
@@ -1260,18 +1279,20 @@ final class AppModel {
         draft = ""
         draftImages = []
         draftDocuments = []
-        send(text: text, images: images, documents: documents)
+        send(text: text, images: images, documents: documents, from: .chat)
     }
 
     /// Sends a suggested follow-up question as the next message.
     func sendFollowUp(_ question: String) {
         guard selectedChatID != nil, !isGenerating else { return }
-        send(text: question)
+        send(text: question, from: .chat)
     }
 
     /// Sends a message in the selected chat, or starts a new chat with it. `spoken` marks a turn of conversation mode.
+    /// With an `origin` the person typed it: the answer passes the gate (`submitAI`).
     @discardableResult
-    func send(text: String, images: [ImageAttachment] = [], documents: [DocumentAttachment] = [], spoken: Bool = false) -> Chat.ID? {
+    func send(text: String, images: [ImageAttachment] = [], documents: [DocumentAttachment] = [], spoken: Bool = false,
+              from origin: AIOrigin? = nil) -> Chat.ID? {
         guard let modelId = currentModelId else { return nil }
 
         let chatID: Chat.ID
@@ -1308,23 +1329,86 @@ final class AppModel {
         }
 
         guard index(of: chatID) != nil else { return nil }
-        ask(text, images: images, documents: documents, in: chatID, model: modelId, spoken: spoken)
+        ask(text, images: images, documents: documents, in: chatID, model: modelId, spoken: spoken, from: origin)
         return chatID
     }
 
-    /// Adds the question to a chat (the main window's or the mini chat's) and lets the model answer it.
-    func ask(_ text: String, images: [ImageAttachment], documents: [DocumentAttachment] = [], in chatID: Chat.ID, model modelId: String, spoken: Bool = false) {
+    /// Adds the question to a chat (the main window's or the mini chat's) and lets the model answer it. With an
+    /// `origin` the person typed it at that input: the question shows at once, the answer passes the gate
+    /// (`submitAI`), and if the person cancels there, the question goes back into the input.
+    func ask(_ text: String, images: [ImageAttachment], documents: [DocumentAttachment] = [], in chatID: Chat.ID, model modelId: String,
+             spoken: Bool = false, from origin: AIOrigin? = nil) {
         guard let index = index(of: chatID) else { return }
         // The chat model has priority; outline and suggestions are rebuilt once the answer is complete.
         outlineTasks[chatID]?.cancel()
         followUpTasks[chatID]?.cancel()
-        chats[index].messages.append(ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents))
+        let question = ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents)
+        chats[index].messages.append(question)
         chats[index].modelId = modelId
         chats[index].updatedAt = Date()
         chats.sort { $0.updatedAt > $1.updatedAt }
         if let index = self.index(of: chatID) { store.save(chats[index]) }
 
-        generate(in: chatID, spoken: spoken)
+        guard let origin else {
+            generate(in: chatID, spoken: spoken)
+            return
+        }
+        gateChat(chatID, origin: origin, text: text, refused: { [weak self] in
+            self?.withdrawQuestion(question, from: chatID, origin: origin)
+        }) { [weak self] in
+            // Meanwhile the person may have asked again in this chat (it goes with this answer) or stopped waiting.
+            guard let self, !self.isGenerating(chatID), self.chat(chatID)?.messages.last?.role == .user else { return }
+            self.generate(in: chatID, spoken: spoken)
+        }
+    }
+
+    /// The model's work in a chat that the person asked for at `origin`, through the gate: while agents work, the
+    /// person decides whether it waits. While an answer of the chat waits, a further question goes with it.
+    func gateChat(_ chatID: Chat.ID, origin: AIOrigin, text: String, title: String? = nil, refused: (@MainActor () -> Void)? = nil,
+                  run: @escaping @MainActor () -> Void) {
+        guard !aiActivity.isWaiting(chat: chatID) else { return }
+        let name = chat(chatID)?.title.trimmingCharacters(in: .whitespaces) ?? ""
+        let window: AIWindow = switch origin {
+        case .miniChat: .miniChat
+        case .quickBar: .quickBar
+        default: .main
+        }
+        // The question itself says best what the person wants; a chat named after its first question would read twice.
+        let fallback = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (name.isEmpty ? "Chat-Antwort" : "Antwort in „\(name)“") : Self.shortTitle(text)
+        let input = AIInput(text: text, title: title ?? fallback, symbol: "bubble.left.and.bubble.right",
+                            origin: origin, chatID: chatID, window: window)
+        submitAI(input, refused: refused) { _ in run() }
+    }
+
+    /// The person cancelled at the gate: the question leaves the chat (a chat it began goes with it) and goes back
+    /// into the input it came from, attachments included.
+    private func withdrawQuestion(_ question: ChatMessage, from chatID: Chat.ID, origin: AIOrigin) {
+        guard let index = index(of: chatID), chats[index].messages.last?.id == question.id else { return }
+        chats[index].messages.removeLast()
+        let isEmpty = chats[index].messages.isEmpty
+        switch origin {
+        case .miniChat:
+            if miniChat.draft.isEmpty {
+                miniChat.draft = question.content
+                miniChat.images = question.images ?? []
+                miniChat.documents = question.documents ?? []
+            }
+        case .quickBar:
+            if quickBar.draft.isEmpty { quickBar.draft = question.content }
+        default:
+            // Into the composer that shows the chat, or the new chat's when the chat goes; before the chat goes, so
+            // its attachments count as used.
+            if selectedChatID == chatID {
+                let key = isEmpty ? newChatDraftKey : chatID
+                if (drafts[key] ?? "").isEmpty {
+                    drafts[key] = question.content
+                    draftImageLists[key] = question.images
+                    draftDocumentLists[key] = question.documents
+                }
+            }
+        }
+        if isEmpty { deleteChat(chatID) } else { store.save(chats[index]) }
     }
 
     /// Puts a chat that was started outside the main window (in the mini chat) at the top of the list.
@@ -1350,7 +1434,17 @@ final class AppModel {
 
     func regenerate() {
         guard let id = selectedChatID else { return }
-        regenerate(id)
+        regenerate(id, from: .chat)
+    }
+
+    /// A new answer the person asked for at `origin` (the button under the answer): through the gate.
+    func regenerate(_ id: Chat.ID, from origin: AIOrigin) {
+        guard !isGenerating(id), let chat = chat(id) else { return }
+        let name = chat.title.trimmingCharacters(in: .whitespaces)
+        gateChat(id, origin: origin, text: chat.messages.last { $0.role == .user }?.content ?? "",
+                 title: name.isEmpty ? "Neue Antwort" : "Neue Antwort in „\(name)“") { [weak self] in
+            self?.regenerate(id)
+        }
     }
 
     func regenerate(_ id: Chat.ID) {
@@ -1441,7 +1535,11 @@ final class AppModel {
         let temperature = useCustomTemperature ? temperature : nil
         let readerFallback = webReaderFallback
 
-        generationTasks[chatID] = Task { [weak self] in
+        // The answer is an agent of its own: the stop button and the agents' trash both stop it.
+        let chatName = chats[index].title.trimmingCharacters(in: .whitespaces)
+        generationTasks[chatID] = aiTask(chatName.isEmpty ? "Chat-Antwort" : "Antwort in „\(chatName)“", symbol: "bubble.left.and.bubble.right",
+                                         stop: { [weak self] in self?.stopGeneration(in: chatID) },
+                                         open: { [weak self] in self?.selectChat(chatID) }) { [weak self] in
             var conversation = payload
             let started = Date()
             var firstToken: Date?
@@ -1741,7 +1839,16 @@ final class AppModel {
         if position == 0 && !source.isTitleCustom { chat.title = Self.title(for: text) }
         chat.messages.append(ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents))
         open(chat)
-        generate(in: chat.id)
+        // Cancelled at the gate, the branch goes again and the chat it came from shows.
+        let branchID = chat.id, sourceID = source.id
+        gateChat(branchID, origin: .chat, text: text, refused: { [weak self] in
+            guard let self, self.chat(branchID)?.messages.last?.role == .user else { return }
+            self.deleteChat(branchID)
+            self.selectChat(sourceID)
+        }) { [weak self] in
+            guard let self, !self.isGenerating(branchID), self.chat(branchID)?.messages.last?.role == .user else { return }
+            self.generate(in: branchID)
+        }
     }
 
     /// Opens the chat a branch was made from, at the message it branched off.
@@ -2092,7 +2199,7 @@ final class AppModel {
             do {
                 let answer = try await client.complete(
                     model: model, messages: request, temperature: 0.1, maxTokens: 1_500,
-                    jsonSchema: (OutlineBuilder.schemaName, OutlineBuilder.schema)
+                    jsonSchema: (OutlineBuilder.schemaName, OutlineBuilder.schema), purpose: "Inhaltsverzeichnis des Chats"
                 )
                 let outline = try OutlineBuilder.parse(answer, chat: snapshot, model: model)
                 self?.storeOutline(outline, in: chatID)
@@ -2202,13 +2309,14 @@ final class AppModel {
         scheduleThalamusQuiet(chatID)
         // In a conversation the model's time goes to the next answer; the outline follows when it ends.
         guard conversation?.chatID != chatID else { return }
-        Task {
+        // Follow-ups and the outline are agents of their own, not part of the answer that is ending now.
+        AIJobHandle.$current.withValue(nil) { Task {
             // Suggestions first: they appear right under the answer the user is reading.
             if completed && suggestFollowUps { await generateFollowUps(chatID, answerID: answerID) }
             guard isPanelShown, !isGenerating(chatID) else { return }
             try? await Task.sleep(for: .milliseconds(500))
             refreshOutlineIfNeeded(chatID)
-        }
+        } }
     }
 
     private func generateFollowUps(_ chatID: Chat.ID, answerID: ChatMessage.ID) async {
@@ -2219,7 +2327,7 @@ final class AppModel {
         let task = Task { [weak self] in
             guard let reply = try? await client.complete(
                 model: model, messages: request, temperature: 0.5, maxTokens: 400,
-                jsonSchema: (FollowUpBuilder.schemaName, FollowUpBuilder.schema)
+                jsonSchema: (FollowUpBuilder.schemaName, FollowUpBuilder.schema), purpose: "Folgefragen vorschlagen"
             ), !Task.isCancelled else { return }
             let questions = FollowUpBuilder.parse(reply)
             guard !questions.isEmpty, let self else { return }

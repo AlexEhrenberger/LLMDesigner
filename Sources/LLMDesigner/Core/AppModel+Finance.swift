@@ -179,7 +179,7 @@ extension AppModel {
         let raw = try await client.complete(model: model.id, messages: [
             ChatPayloadMessage(role: "system", content: system),
             ChatPayloadMessage(role: "user", content: user),
-        ], temperature: 0.1, maxTokens: 2_000, orderedSchema: ("finanzposten", schema))
+        ], temperature: 0.1, maxTokens: 2_000, orderedSchema: ("finanzposten", schema), purpose: "Buchungen einordnen")
         let answer = ThinkingSplitter.split(raw).content
         guard let object = StudioJSON.object(in: answer), let list = object["zuordnungen"] as? [[String: Any]] else {
             throw LLMError.server("Das Modell hat keine Zuordnungen geliefert.")

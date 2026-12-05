@@ -18,12 +18,12 @@ struct SidebarView: View {
                 }
                 switch app.sidebarMode {
                 case .chats:
-                    IconMenu(systemName: StudioApplication.writer.symbol, help: "Neues Dokument oder neue Präsentation", size: 13.5, frameSize: Theme.titleBarControlSize) {
-                        Button("Neues Dokument", systemImage: StudioApplication.writer.symbol) { app.newDocument() }
-                        Button("Neue Präsentation", systemImage: StudioApplication.presenter.symbol) { app.newPresentation() }
-                        Divider()
-                        Button("Präsentation aus Dokument …", systemImage: "doc.text.below.ecg") { app.showDeckFromDocument() }
+                    // Documents and presentations are created from the New menu beside it; this button leads home.
+                    // Off while the start page shows: going there again would reset the options set for the new chat.
+                    IconButton(systemName: "house", help: "Startseite (⇧⌘H)", size: 14, frameSize: Theme.titleBarControlSize) {
+                        withAnimation(.easeInOut(duration: 0.25)) { app.goHome() }
                     }
+                    .disabled(app.isHomeShown)
                     NewItemMenu()
                 case .skills:
                     IconButton(systemName: "plus", help: "Neuer Skill (⌥⌘N)", frameSize: Theme.titleBarControlSize) { app.createSkill() }
@@ -438,7 +438,7 @@ private struct ChatList: View {
                 if item.phase.isRunning || app.research.queue.contains(item.id) {
                     Button("Anhalten", systemImage: "stop.circle") { app.stopResearch(item.id) }
                 } else if item.phase != .fertig, !item.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button(item.nodes.isEmpty ? "Starten" : "Fortsetzen", systemImage: "play.circle") { app.startResearch(item.id) }
+                    Button(item.nodes.isEmpty ? "Starten" : "Fortsetzen", systemImage: "play.circle") { app.askStartResearch(item.id) }
                 }
                 if !item.report.isEmpty {
                     Button("Bericht öffnen", systemImage: "doc.text") {
@@ -481,7 +481,7 @@ private struct ChatList: View {
                 if podcast.phase.isRunning {
                     Button("Anhalten", systemImage: "stop.circle") { app.stopPodcast(podcast.id) }
                 } else if podcast.startProblem == nil, !app.isPodcastAudioCurrent(podcast) {
-                    Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen", systemImage: "play.circle") { app.startPodcast(podcast.id) }
+                    Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen", systemImage: "play.circle") { app.askStartPodcast(podcast.id) }
                 }
                 if app.podcastAudioURL(podcast.id) != nil {
                     Button("Audio exportieren …", systemImage: "square.and.arrow.up") { app.exportPodcastWithPanel(podcast.id) }

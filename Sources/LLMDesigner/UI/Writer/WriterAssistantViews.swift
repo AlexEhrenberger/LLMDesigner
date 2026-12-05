@@ -133,6 +133,18 @@ private struct InstructionBar: View {
                     .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize()
+                // A further instruction while it works: AgentSteps asks whether it waits, or the work pauses or stops.
+                if !app.writerInstruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button { assistant.send() } label: {
+                        Image(systemName: "text.append")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.background)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Theme.accent))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Aufgabe anhängen (⏎)")
+                }
                 Button { assistant.stop() } label: {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 10, weight: .bold))

@@ -86,7 +86,7 @@ struct DeckFromDocumentSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Präsentation erstellen") {
                     guard let material else { return }
-                    app.createPresentation(from: material, options: options)
+                    app.askCreatePresentation(from: material, options: options)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)

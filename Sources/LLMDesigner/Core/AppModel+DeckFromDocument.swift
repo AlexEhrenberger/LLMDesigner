@@ -69,7 +69,9 @@ extension AppModel {
         let contextLength = currentModel?.workingContextLength ?? 8_192
         let titleSlideID = before.slides.first?.id ?? UUID()
 
-        deckGenerationTask = Task { [weak self] in
+        deckGenerationTask = aiTask("Präsentation aus „\(material.title)“", symbol: StudioApplication.presenter.symbol,
+                                    stop: { [weak self] in self?.stopDeckGeneration() },
+                                    open: { [weak self] in self?.selectDocument(id) }) { [weak self] in
             do {
                 guard let self else { return }
                 let created = try await self.fillDeck(

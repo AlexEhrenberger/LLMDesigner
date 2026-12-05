@@ -408,7 +408,8 @@ private struct FinanceFilterBar: View {
     private func categorize() {
         Task {
             do {
-                let made = try await app.categorizeFinanceWithModel()
+                let input = AIInput(text: "Buchungen einordnen", title: "Buchungen einordnen", symbol: "tag", origin: .finance)
+                guard let made = try await app.gateAI(input, { try await app.categorizeFinanceWithModel() }) else { return }
                 model.message = made.isEmpty ? "Das Modell hat keine weitere Zuordnung gefunden." : "Das Modell hat \(made.count) \(made.count == 1 ? "Gruppe" : "Gruppen") eingeordnet. Jede Zuordnung lässt sich über das Kontextmenü ändern."
                 model.messageIsError = false
             } catch {

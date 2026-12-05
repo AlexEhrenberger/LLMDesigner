@@ -156,7 +156,7 @@ extension AppModel {
             guard let data = try? Data(contentsOf: DocumentStore.figureURL(figure)) else { continue }
             var question = ChatPayloadMessage(role: "user", content: Self.figurePrompt(figure, in: document))
             question.images = ["data:image/jpeg;base64," + data.base64EncodedString()]
-            let text = try await client.complete(model: model, messages: [question], temperature: 0.2, maxTokens: 500)
+            let text = try await client.complete(model: model, messages: [question], temperature: 0.2, maxTokens: 500, purpose: "Abbildungen beschreiben")
             let description = ThinkingSplitter.split(text).content.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !description.isEmpty else { continue }
             updateFigure(figure.id, of: documentID, in: chatID) {

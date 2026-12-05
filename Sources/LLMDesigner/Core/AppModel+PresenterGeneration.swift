@@ -86,8 +86,11 @@ extension AppModel {
         deckGeneration = DeckGeneration(documentID: id, phase: .outlining, before: before, replacedEmpty: isEmpty)
         let title = document.displayTitle
 
-        deckGenerationTask = Task { [weak self] in
+        deckGenerationTask = aiTask("Präsentation „\(title)“ erstellen", symbol: StudioApplication.presenter.symbol, document: id,
+                                    stop: { [weak self] in self?.stopDeckGeneration() },
+                                    open: { [weak self] in self?.selectDocument(id) }) { [weak self] in
             do {
+                self?.noteAI("Gliederung")
                 let answer = try await client.complete(
                     model: model,
                     messages: PresenterPrompts.outlineMessages(instruction: instruction, existing: isEmpty ? [] : before.slides, presentationTitle: title),
@@ -145,6 +148,7 @@ extension AppModel {
                 for (number, item) in plan.enumerated() {
                     try Task.checkCancellation()
                     self.deckGeneration?.phase = .filling(done: number, total: plan.count)
+                    self.noteAI("Folie \(number + 1) von \(plan.count)")
                     let answer = try await client.complete(
                         model: model,
                         messages: PresenterPrompts.slideMessages(outline: outline, chapter: item.chapter, slide: item.slide),

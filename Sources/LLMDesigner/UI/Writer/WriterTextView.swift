@@ -561,7 +561,9 @@ final class WriterTextView: NSTextView {
     }
 
     var markdown: String {
-        WriterMarkdown.markdown(from: textStorage ?? NSAttributedString())
+        // What the assistant is still writing comes in as one change when it is done; reported before, it would be
+        // in the document twice when the editor closes meanwhile (the assistant then adds its text itself).
+        markdownWithoutAIWriting ?? WriterMarkdown.markdown(from: textStorage ?? NSAttributedString())
     }
 
     // MARK: State for the toolbar

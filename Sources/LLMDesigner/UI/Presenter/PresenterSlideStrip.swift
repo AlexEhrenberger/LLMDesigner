@@ -193,7 +193,7 @@ struct SlideStripRow: View {
                     }
                 }
             }
-            Button("Moderatorenkarte schreiben lassen", systemImage: "sparkles") { app.writeSpeakerNotes(document.id, slides: [slide.id]) }
+            Button("Moderatorenkarte schreiben lassen", systemImage: "sparkles") { app.askWriteSpeakerNotes(document.id, slides: [slide.id]) }
             if slide.background != nil {
                 Button("Hintergrund der Präsentation verwenden", systemImage: "arrow.uturn.backward") { app.setSlideBackground(document.id, slide.id, nil, undoManager: MainWindow.window?.undoManager) }
             }

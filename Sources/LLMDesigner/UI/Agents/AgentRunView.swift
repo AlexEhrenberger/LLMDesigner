@@ -17,6 +17,19 @@ struct AgentRunView: View {
                         if let message {
                             Text(message).font(.system(size: 12)).foregroundStyle(Theme.danger).textSelection(.enabled)
                         }
+                        if run.isOrchestrator {
+                            OrchestratorStatusCard(runID: runID)
+                        }
+                        if let parentID = run.parentID, let parent = app.agents.run(parentID) {
+                            Button {
+                                app.agents.selection = .run(parentID)
+                            } label: {
+                                Label("\(run.agentLabel ?? "Agent") arbeitet für den Orchestrator „\(parent.title)“", systemImage: AgentTask.orchestratorSymbol)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(AgentAvatar.orchestratorColor)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         if run.state == .asking, let question = run.question {
                             AgentQuestionCard(runID: runID, question: question)
                         }
@@ -27,7 +40,7 @@ struct AgentRunView: View {
                             Label(error, systemImage: "exclamationmark.triangle").font(.system(size: 12)).foregroundStyle(Theme.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        StudioCard(title: "Schritte", symbol: "list.number") {
+                        StudioCard(title: run.isOrchestrator ? "Agenten" : "Schritte", symbol: "list.number") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(run.steps.enumerated()), id: \.element.id) { index, step in
                                     stepRow(run, index: index, step: step)

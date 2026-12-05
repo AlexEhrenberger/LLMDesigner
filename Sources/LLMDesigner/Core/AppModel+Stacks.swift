@@ -125,7 +125,7 @@ extension AppModel {
             do {
                 let answer = try await client.complete(
                     model: model, messages: TopicStackPrompt.messages(items: items, existing: previous.map(\.name)),
-                    temperature: 0.2, maxTokens: 2500, orderedSchema: ("stapel", TopicStackPrompt.schema)
+                    temperature: 0.2, maxTokens: 2500, orderedSchema: ("stapel", TopicStackPrompt.schema), purpose: "Seitenleiste nach Themen ordnen"
                 )
                 let decoded = try JSONDecoder().decode(TopicStackPrompt.Answer.self, from: Data(ContentAnalysisBuilder.jsonObject(in: answer).utf8))
                 guard let self else { return }

@@ -138,7 +138,10 @@ extension AppModel {
         research.queue.removeFirst()
         guard research.research(id) != nil else { return runNextResearch() }
         research.runningID = id
-        research.task = Task { [weak self] in
+        let title = research.research(id)?.displayTitle ?? "Recherche"
+        research.task = aiTask("Recherche „\(title)“", symbol: StudioApplication.research.symbol,
+                               stop: { [weak self] in self?.stopResearch(id) },
+                               open: { [weak self] in self?.openResearchStudio(showing: id, overview: false) }) { [weak self] in
             await self?.runResearch(id)
             guard let self else { return }
             self.research.runningID = nil
@@ -149,6 +152,7 @@ extension AppModel {
 
     private func setResearchProgress(_ id: UUID, _ fraction: Double, _ detail: String) {
         research.progress[id] = ResearchProgress(fraction: min(1, max(0, fraction)), detail: detail)
+        noteAI(detail)
     }
 
     private func logResearch(_ id: UUID, _ line: String) {

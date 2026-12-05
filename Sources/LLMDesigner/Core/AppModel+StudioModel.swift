@@ -12,12 +12,13 @@ extension AppModel {
     }
 
     /// One answer without thinking and without tools; its thinking, if the model writes any anyway, is dropped.
-    func studioComplete(system: String, user: String, temperature: Double = 0.4, maxTokens: Int = 3_000) async throws -> String {
+    /// `purpose` names the request where it shows as an agent (see `AIActivity`).
+    func studioComplete(system: String, user: String, temperature: Double = 0.4, maxTokens: Int = 3_000, purpose: String? = nil) async throws -> String {
         let (client, model) = try studioModel()
         let raw = try await client.complete(model: model.id, messages: [
             ChatPayloadMessage(role: "system", content: system),
             ChatPayloadMessage(role: "user", content: user),
-        ], temperature: temperature, maxTokens: maxTokens)
+        ], temperature: temperature, maxTokens: maxTokens, purpose: purpose)
         return ThinkingSplitter.split(raw).content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

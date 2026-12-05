@@ -221,6 +221,27 @@ extension WriterTextView {
 
     // MARK: Writing at the AI cursor
 
+    /// The document and the slide (or a slide's text field) this editor shows.
+    var editorTarget: (document: WriterDocument.ID, slide: UUID?)? {
+        guard let coordinator = delegate as? WriterEditor.Coordinator, let id = coordinator.documentID else { return nil }
+        return (id, coordinator.slideID)
+    }
+
+    /// The assistant writes at the end of the text: after its place there is nothing but blank lines.
+    var isAIWritingAtEnd: Bool {
+        guard let storage = textStorage, let writing = trackedRanges[Self.aiWritingKey], NSMaxRange(writing) <= storage.length else { return false }
+        return (storage.string as NSString).substring(from: NSMaxRange(writing)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The text without the passage the assistant is still writing: it is part of the document only once it is done.
+    var markdownWithoutAIWriting: String? {
+        guard isAIWriting, let storage = textStorage, let writing = trackedRanges[Self.aiWritingKey], writing.length > 0,
+              NSMaxRange(writing) <= storage.length else { return nil }
+        let copy = NSMutableAttributedString(attributedString: storage)
+        copy.deleteCharacters(in: writing)
+        return WriterMarkdown.markdown(from: copy)
+    }
+
     /// Decides how the text will sit at the AI cursor and starts an empty passage there.
     func beginAIWriting() {
         guard let storage = textStorage else { return }

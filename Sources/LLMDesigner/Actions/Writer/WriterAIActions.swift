@@ -134,7 +134,7 @@ private struct WriterAIRequest {
 
     func stream(_ messages: [ChatPayloadMessage], temperature: Double) async throws -> String {
         // Read off the main thread, so the app stays responsive while an agent's request is answered.
-        let outcome = await StreamRound.read(client.streamChat(model: model, messages: messages, temperature: temperature)) { _ in }
+        let outcome = await StreamRound.read(client.streamChat(model: model, messages: messages, temperature: temperature, purpose: "Writer-Action schreibt")) { _ in }
         try Task.checkCancellation()
         if let error = outcome.error { throw error }
         return outcome.round.raw
@@ -424,7 +424,7 @@ struct WriterAICheckAction: LLMDAction {
                 do {
                     let reply = try await request.client.complete(
                         model: request.model, messages: WriterPrompts.check(check, text: piece.text), temperature: 0.1, maxTokens: 1_800,
-                        jsonSchema: (WriterPrompts.checkSchemaName, WriterPrompts.checkSchema(check))
+                        jsonSchema: (WriterPrompts.checkSchemaName, WriterPrompts.checkSchema(check)), purpose: "Writer-Action prüft"
                     )
                     for result in WriterPrompts.parseCheck(reply) {
                         let original = result.original.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -471,7 +471,7 @@ struct WriterAICommentAction: LLMDAction {
                 do {
                     let reply = try await request.client.complete(
                         model: request.model, messages: WriterPrompts.comments(text: piece.text), temperature: 0.3, maxTokens: 1_800,
-                        jsonSchema: (WriterPrompts.commentSchemaName, WriterPrompts.commentSchema)
+                        jsonSchema: (WriterPrompts.commentSchemaName, WriterPrompts.commentSchema), purpose: "Writer-Action kommentiert"
                     )
                     for comment in WriterPrompts.parseComments(reply) {
                         let quote = comment.zitat.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "„“\"")))

@@ -115,7 +115,7 @@ struct ContentAnalysisView: View {
                 action: "Neu analysieren",
                 tint: colors.warning,
                 colors: colors
-            ) { app.analyzeDocument(document.id) }
+            ) { app.askAnalyzeDocument(document.id) }
         }
         if analysis?.isShortened == true {
             NoteBanner(
@@ -136,7 +136,7 @@ struct ContentAnalysisView: View {
             // While the part has no content yet, its placeholder card says what is happening.
             SectionHeader(module: module, isRunning: isRunning && analysisHas(module, analysis), isWaiting: isWaiting && analysisHas(module, analysis), colors: colors)
             if let error = errors[module], !isRunning {
-                ErrorCard(text: error, colors: colors) { app.analyzeDocument(document.id, adding: module) }
+                ErrorCard(text: error, colors: colors) { app.askAnalyzeDocument(document.id, adding: module) }
             }
             switch module {
             case .overview:
@@ -206,7 +206,7 @@ private struct AnalysisStart: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button {
-                app.analyzeDocument(document.id)
+                app.askAnalyzeDocument(document.id)
             } label: {
                 Label("Analyse starten", systemImage: "sparkles")
                     .font(.system(size: 13.5, weight: .semibold))
@@ -224,7 +224,7 @@ private struct AnalysisStart: View {
                         .foregroundStyle(colors.tertiaryText)
                     HStack(spacing: 8) {
                         ForEach([ContentAnalysisModule.argumentation, .narrative, .structure]) { module in
-                            ModuleStartButton(module: module, colors: colors) { app.analyzeDocument(document.id, adding: module) }
+                            ModuleStartButton(module: module, colors: colors) { app.askAnalyzeDocument(document.id, adding: module) }
                         }
                     }
                 }
@@ -332,7 +332,7 @@ private struct OverviewSection: View {
                 }
             }
         } else if let error {
-            ErrorCard(text: error, colors: colors) { app.analyzeDocument(document.id) }
+            ErrorCard(text: error, colors: colors) { app.askAnalyzeDocument(document.id) }
         } else {
             PendingCard(module: .overview, isRunning: progress?.current == .overview, colors: colors)
         }

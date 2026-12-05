@@ -182,6 +182,7 @@ private struct MiniChatComposer: View {
                 MiniChatNoticeView(notice: notice) { mini.notice = nil }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            AIWaitingChatBar(chatID: mini.chatID)
             VStack(alignment: .leading, spacing: 8) {
                 if !mini.images.isEmpty || mini.importing > 0 {
                     AttachmentStrip(images: mini.images, importing: mini.importing, onRemove: app.removeMiniChatImage)

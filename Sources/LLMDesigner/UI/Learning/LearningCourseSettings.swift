@@ -342,7 +342,11 @@ struct CourseBuildSheet: View {
         error = nil
         Task {
             do {
-                let result = try await app.detectLessons(material: materialID, in: courseID)
+                let input = AIInput(text: "Lektionen erkennen", title: "Lektionen im Material erkennen", symbol: "list.number", origin: .learning)
+                guard let result = try await app.gateAI(input, { try await app.detectLessons(material: materialID, in: courseID) }) else {
+                    detecting = false
+                    return
+                }
                 detected = result.lessons
                 source = result.lessons.isEmpty ? nil : result.source
                 pdfTitle = result.title

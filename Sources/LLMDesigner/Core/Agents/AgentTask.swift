@@ -17,8 +17,17 @@ struct AgentTask: StoredRecord {
     /// Who wrote the definition. A task written by a chat or an MCP client starts its runs as foreign: what such a
     /// caller put into the steps may be an attacker's text.
     var origin: AgentTaskOrigin = .own
+    /// A task with fixed steps, or an orchestrator that plans its agents itself.
+    var kind: AgentTaskKind = .task
+    /// An orchestrator's acceptance criteria: it works until they hold or its rounds are used up.
+    var criteria: [AgentCriterion] = []
+    /// How often an orchestrator may improve before it stops and asks the person.
+    var maxRounds = AgentTask.defaultRounds
     var createdAt = Date()
     var updatedAt = Date()
+
+    static let defaultRounds = 3
+    static let roundRange = 1...10
 
     init(title: String, goal: String = "", steps: [AgentStepDefinition] = []) {
         self.title = title
@@ -26,9 +35,23 @@ struct AgentTask: StoredRecord {
         self.steps = steps
     }
 
+    /// An orchestrator for `goal`, with the person's criteria (confirmed by being theirs).
+    static func orchestrator(title: String, goal: String, criteria: [String] = [], rounds: Int = defaultRounds) -> AgentTask {
+        var task = AgentTask(title: title, goal: goal)
+        task.kind = .orchestrator
+        task.criteria = criteria.map { AgentCriterion(text: $0, origin: .person) }
+        task.maxRounds = min(max(rounds, roundRange.lowerBound), roundRange.upperBound)
+        return task
+    }
+
+    var isOrchestrator: Bool { kind == .orchestrator }
+    /// The criteria the orchestrator checks against: the person's and those of its proposals the person confirmed.
+    var confirmedCriteria: [String] { criteria.filter(\.confirmed).map(\.text) }
+
     private enum CodingKeys: String, CodingKey {
         case id, title = "titel", goal = "ziel", steps = "schritte", schedule = "zeitplan", options = "optionen"
         case origin = "herkunft", createdAt = "angelegt", updatedAt = "geaendert"
+        case kind = "art", criteria = "kriterien", maxRounds = "runden"
     }
 
     init(from decoder: Decoder) throws {
@@ -40,11 +63,15 @@ struct AgentTask: StoredRecord {
         schedule = c.soft(.schedule, AgentSchedule())
         options = c.soft(.options, AgentTaskOptions())
         origin = c.soft(.origin, .own)
+        kind = c.soft(.kind, .task)
+        criteria = c.soft(.criteria, [])
+        maxRounds = min(max(c.soft(.maxRounds, Self.defaultRounds), Self.roundRange.lowerBound), Self.roundRange.upperBound)
         createdAt = c.soft(.createdAt, Date())
         updatedAt = c.soft(.updatedAt, Date())
     }
 
     static let symbol = "cpu"
+    static let orchestratorSymbol = "point.3.filled.connected.trianglepath.dotted"
 }
 
 enum AgentTaskOrigin: String, Codable, Sendable {
@@ -221,6 +248,12 @@ struct AgentRun: StoredRecord {
     var mergeCommit: String?
     var hadUntrusted = false
     var hadSensitive = false
+    /// The agent's number while it worked ("Agent 2"), so the log still tells agents apart afterwards.
+    var agentNumber: Int?
+    /// The orchestrator's run this agent works for.
+    var parentID: UUID?
+    /// An orchestrator's run: its thinking, agents, checks and question.
+    var orchestration: AgentOrchestration?
     var queuedAt = Date()
     var startedAt: Date?
     var endedAt: Date?
@@ -237,6 +270,12 @@ struct AgentRun: StoredRecord {
         options = task.options
         origin = task.origin
         steps = task.steps.map { AgentRunStep(definition: $0) }
+        if task.isOrchestrator {
+            orchestration = AgentOrchestration(criteria: task.confirmedCriteria, maxRounds: task.maxRounds)
+            // Criteria a chat or an MCP client wrote wait for the person like the orchestrator's own proposals.
+            let unconfirmed = task.criteria.filter { !$0.confirmed }.map(\.text)
+            orchestration?.proposal = unconfirmed.isEmpty ? nil : unconfirmed
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -244,7 +283,7 @@ struct AgentRun: StoredRecord {
         case origin = "herkunft", steps = "schritte", log = "protokoll", results = "ergebnisse", question = "frage", pauseReason = "pause"
         case error = "fehler", branch, baseBranch = "ausgangsbranch", baseCommit = "ausgangscommit", mergeCommit = "mergecommit"
         case hadUntrusted = "fremd", hadSensitive = "sensibel", queuedAt = "angelegt", startedAt = "gestartet", endedAt = "beendet"
-        case updatedAt = "geaendert"
+        case updatedAt = "geaendert", agentNumber = "agent", parentID = "orchestrator", orchestration = "orchestrierung"
     }
 
     init(from decoder: Decoder) throws {
@@ -270,6 +309,9 @@ struct AgentRun: StoredRecord {
         mergeCommit = try? c.decodeIfPresent(String.self, forKey: .mergeCommit)
         hadUntrusted = c.soft(.hadUntrusted, false)
         hadSensitive = c.soft(.hadSensitive, false)
+        agentNumber = try? c.decodeIfPresent(Int.self, forKey: .agentNumber)
+        parentID = try? c.decodeIfPresent(UUID.self, forKey: .parentID)
+        orchestration = try? c.decodeIfPresent(AgentOrchestration.self, forKey: .orchestration)
         queuedAt = c.soft(.queuedAt, Date())
         startedAt = try? c.decodeIfPresent(Date.self, forKey: .startedAt)
         endedAt = try? c.decodeIfPresent(Date.self, forKey: .endedAt)
@@ -277,6 +319,8 @@ struct AgentRun: StoredRecord {
     }
 
     var shortID: String { String(id.uuidString.prefix(8)).lowercased() }
+    var agentLabel: String? { orchestration != nil ? "Orchestrator" : agentNumber.map { "Agent \($0)" } }
+    var isOrchestrator: Bool { orchestration != nil }
     var doneCount: Int { steps.filter { $0.state == .done || $0.state == .skipped }.count }
     var currentStepIndex: Int? { steps.firstIndex { $0.state == .running } ?? steps.firstIndex { $0.state == .pending } }
     var commits: [String] { steps.compactMap(\.commit) }

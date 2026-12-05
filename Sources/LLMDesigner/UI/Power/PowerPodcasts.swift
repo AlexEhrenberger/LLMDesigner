@@ -123,7 +123,7 @@ private struct PowerPodcastView: View {
                                 .lineLimit(2)
                             Spacer(minLength: 0)
                             if podcast.startProblem == nil {
-                                Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen") { app.startPodcast(podcast.id) }
+                                Button(podcast.script.isEmpty ? "Erzeugen" : "Fortsetzen") { app.askStartPodcast(podcast.id) }
                                     .controlSize(.small)
                             }
                         }

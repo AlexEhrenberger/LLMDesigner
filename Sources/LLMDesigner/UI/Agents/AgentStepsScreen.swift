@@ -28,9 +28,15 @@ struct AgentStepsScreen: View {
                 VStack(spacing: 0) {
                     Group {
                         switch center.selection {
-                        case .task(let id)?: AgentTaskEditor(taskID: id).id(id)
+                        case .task(let id)?:
+                            if center.task(id)?.isOrchestrator == true {
+                                OrchestratorEditor(taskID: id).id(id)
+                            } else {
+                                AgentTaskEditor(taskID: id).id(id)
+                            }
                         case .run(let id)?: AgentRunView(runID: id).id(id)
                         case .newTask?: AgentChatView()
+                        case .activity(let id)?: AIJobDetailView(jobID: id).id(id)
                         case nil: AgentOverview()
                         }
                     }
@@ -51,6 +57,8 @@ struct AgentStepsScreen: View {
     private var detail: String? {
         var parts = ["\(center.tasks.records.count) Aufgaben"]
         if center.activeRunID != nil { parts.append("1 läuft") }
+        let working = app.aiActivity.jobs.filter { $0.agentRunID == nil }.count
+        if working > 0 { parts.append(working == 1 ? "1 KI-Agent" : "\(working) KI-Agenten") }
         if !center.queued.isEmpty { parts.append("\(center.queued.count) warten") }
         if !center.openQuestions.isEmpty { parts.append("\(center.openQuestions.count) Fragen") }
         return parts.joined(separator: " · ")
@@ -92,6 +100,11 @@ struct AgentStepsScreen: View {
                 let task = app.createAgentTask(AgentTask(title: "Neue Aufgabe"))
                 center.selection = .task(task.id)
             } label: { Label("Aus Bausteinen bauen", systemImage: "square.stack.3d.up") }
+            Divider()
+            Button {
+                let task = app.createAgentTask(.orchestrator(title: "Neuer Orchestrator", goal: ""))
+                center.selection = .task(task.id)
+            } label: { Label("Orchestrator anlegen …", systemImage: AgentTask.orchestratorSymbol) }
         } label: {
             Label("Neue Aufgabe", systemImage: "plus")
                 .font(.system(size: 12, weight: .medium))
@@ -111,6 +124,9 @@ struct AgentStepsScreen: View {
             }
             Section("Läufe") {
                 ForEach(center.history.prefix(10)) { run in Button("\(run.title) – \(run.state.label)") { center.selection = .run(run.id) } }
+            }
+            Section("KI arbeitet") {
+                ForEach(app.aiActivity.jobs.filter { $0.agentRunID == nil }) { job in Button("\(job.title) – \(job.activity)") { center.selection = .activity(job.id) } }
             }
         } label: {
             Label("Liste", systemImage: "sidebar.left").font(.system(size: 12))
@@ -179,18 +195,26 @@ private struct AgentListColumn: View {
         let center = app.agents
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                StudioListRow(symbol: "rectangle.3.group", title: "Übersicht", subtitle: app.agentStatusLine, isSelected: center.selection == nil) {
+                StudioListRow(symbol: "rectangle.3.group", title: "Übersicht", subtitle: app.agentOverviewLine, isSelected: center.selection == nil) {
                     center.selection = nil
                 }
                 StudioListRow(symbol: "bubble.left.and.text.bubble.right", title: "Neue Aufgabe im Chat", isSelected: center.selection == .newTask) {
                     center.selection = .newTask
                 }
                 let active = center.runs.records.filter { $0.state.isActive && $0.state != .asking }.sorted { $0.queuedAt < $1.queuedAt }
-                if !active.isEmpty {
-                    StudioSectionHeader(title: "Jetzt", symbol: "bolt.fill", count: active.count)
+                // Every model at work for the app is an agent too: a chat answer, a research, an outline …
+                let working = app.aiActivity.jobs.filter { $0.agentRunID == nil }
+                if !active.isEmpty || !working.isEmpty {
+                    StudioSectionHeader(title: "Jetzt", symbol: "bolt.fill", count: active.count + working.count)
                     ForEach(active) { run in runRow(run) }
+                    AIJobListRows()
                 }
-                let questions = center.openQuestions
+                // What the person appended while agents worked (AgentSteps' question at the inputs).
+                if !app.aiActivity.waiting.isEmpty {
+                    StudioSectionHeader(title: "Angehängt", symbol: "text.append", count: app.aiActivity.waiting.count)
+                    AIWaitingRows()
+                }
+                let questions = center.openQuestions + center.openProposals
                 if !questions.isEmpty {
                     StudioSectionHeader(title: "Wartet auf dich", symbol: "hand.raised.fill", count: questions.count)
                     ForEach(questions) { run in runRow(run) }
@@ -202,11 +226,13 @@ private struct AgentListColumn: View {
                 }
                 ForEach(center.tasks.records.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { task in
                     let next = center.nextRun(of: task)
-                    StudioListRow(symbol: task.schedule.isTimed ? "calendar.badge.clock" : AgentTask.symbol,
-                                  color: center.isActive(task.id) ? Theme.success : Theme.accent,
+                    StudioListRow(symbol: task.isOrchestrator ? AgentTask.orchestratorSymbol : (task.schedule.isTimed ? "calendar.badge.clock" : AgentTask.symbol),
+                                  color: task.isOrchestrator ? AgentAvatar.orchestratorColor : (center.isActive(task.id) ? Theme.success : Theme.accent),
                                   title: task.title,
-                                  subtitle: next.map { "\(task.schedule.summary) · \($0.formatted(.relative(presentation: .named)))" } ?? task.schedule.summary,
-                                  trailing: "\(task.steps.count)",
+                                  subtitle: task.isOrchestrator
+                                      ? "Orchestrator · \(task.confirmedCriteria.count) Kriterien · höchstens \(task.maxRounds) Runden"
+                                      : next.map { "\(task.schedule.summary) · \($0.formatted(.relative(presentation: .named)))" } ?? task.schedule.summary,
+                                  trailing: task.isOrchestrator ? nil : "\(task.steps.count)",
                                   isSelected: center.selection == .task(task.id)) {
                         center.selection = .task(task.id)
                     }
@@ -220,14 +246,22 @@ private struct AgentListColumn: View {
                     StudioSectionHeader(title: "Letzte Läufe", symbol: "clock.arrow.circlepath")
                     ForEach(Array(past)) { run in runRow(run) }
                 }
+                if app.aiActivity.ended.contains(where: { $0.agentRunID == nil }) {
+                    StudioSectionHeader(title: "KI zuletzt", symbol: "sparkles")
+                    AIJobListRows(ended: true)
+                }
             }
             .padding(8)
         }
     }
 
     private func runRow(_ run: AgentRun) -> some View {
-        let step = run.state.isActive ? run.currentStepIndex.map { "Schritt \($0 + 1)/\(run.steps.count)" } : nil
-        return StudioListRow(symbol: AgentStyle.symbol(run.state), color: AgentStyle.color(run.state), title: run.title,
+        let step = run.isOrchestrator
+            ? run.orchestration.map { "Runde \($0.round)/\($0.maxRounds) · \($0.phase.label)" }
+            : (run.state.isActive ? run.currentStepIndex.map { "Schritt \($0 + 1)/\(run.steps.count)" } : nil)
+        let title = [run.agentLabel, run.title].compactMap { $0 }.joined(separator: " · ")
+        return StudioListRow(symbol: run.isOrchestrator ? AgentTask.orchestratorSymbol : AgentStyle.symbol(run.state),
+                             color: run.isOrchestrator ? AgentAvatar.orchestratorColor : AgentStyle.color(run.state), title: title,
                              subtitle: [run.state.label, step].compactMap { $0 }.joined(separator: " · "),
                              trailing: (run.startedAt ?? run.queuedAt).formatted(date: .omitted, time: .shortened),
                              isSelected: app.agents.selection == .run(run.id)) {
@@ -250,11 +284,14 @@ struct AgentOverview: View {
                     tile("Fragen", "\(center.openQuestions.count)", "hand.raised", center.openQuestions.isEmpty ? Theme.textSecondary : Theme.warning)
                     tile("Aufgaben", "\(center.tasks.records.count)", AgentTask.symbol, Theme.textSecondary)
                 }
-                if let run = center.activeRun {
+                if let run = center.activeOrchestrator {
+                    OrchestratorStatusCard(runID: run.id)
+                } else if let run = center.activeRun {
                     StudioCard(title: "Jetzt: \(run.title)", symbol: "bolt.fill") {
                         AgentRunStatus(runID: run.id)
                     }
                 }
+                AIJobsCard()
                 ForEach(center.openQuestions) { run in
                     if let question = run.question {
                         VStack(alignment: .leading, spacing: 4) {
