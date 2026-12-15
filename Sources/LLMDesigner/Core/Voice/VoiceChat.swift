@@ -28,6 +28,7 @@ final class VoiceChat {
 
     private static let pinnedKey = "voiceChatPinned"
     private static let personalityKey = "voiceChatPersonality"
+    private static let silentKey = "voiceChatSilent"
     static let keptLines = 150
     /// How long an action stays on the avatar after the last tool call.
     static let activityHold: TimeInterval = 8
@@ -38,6 +39,10 @@ final class VoiceChat {
     /// The window stays in front of all others, also those of other apps.
     var pinned: Bool {
         didSet { if pinned != oldValue { settings.set(pinned, forKey: Self.pinnedKey) } }
+    }
+    /// The avatar's voice is off: what it says only shows in the window. The microphone is not affected.
+    var isSilent: Bool {
+        didSet { if isSilent != oldValue { settings.set(isSilent, forKey: Self.silentKey) } }
     }
     var personalityID: String {
         didSet { if personalityID != oldValue { settings.set(personalityID, forKey: Self.personalityKey) } }
@@ -79,6 +84,7 @@ final class VoiceChat {
 
     init() {
         pinned = settings.object(forKey: Self.pinnedKey) as? Bool ?? true
+        isSilent = settings.object(forKey: Self.silentKey) as? Bool ?? false
         personalityID = settings.string(forKey: Self.personalityKey) ?? VoicePersonality.defaultID
     }
 

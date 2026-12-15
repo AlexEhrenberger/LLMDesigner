@@ -63,6 +63,8 @@ final class ConversationSession {
     @ObservationIgnored var onTurn: ((String) -> Void)?
     /// What `say` got while the person was speaking: it follows once their turn is over.
     @ObservationIgnored private var pendingSay: [(text: String, voice: VoiceChoice, rate: Double)] = []
+    /// A finished turn waits for the recogniser's last words: listening again now would drop it.
+    @ObservationIgnored private var isCollectingTurn = false
 
     init(app: AppModel, chatID: Chat.ID?) {
         self.app = app
@@ -258,8 +260,10 @@ final class ConversationSession {
         let turn = self.turn
         turnWatcher?.cancel()
         phase = .waiting
+        isCollectingTurn = true
         Task {
             await stopRecogniser()
+            isCollectingTurn = false
             guard self.turn == turn, !isEnding else { return }
             let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
             guard Self.hasWords(text) else { return listen() }
@@ -357,7 +361,17 @@ final class ConversationSession {
 
     /// A turn of the voice chat brought nothing to say: listen again.
     func listenAgain() {
-        guard phase == .waiting, !voice.isActive else { return }
+        guard phase == .waiting, !voice.isActive, !isCollectingTurn else { return }
+        listen()
+    }
+
+    /// The voice chat's voice was switched off: what is playing or held back stops, and the microphone listens
+    /// again – unless a turn of the person is still being collected, which must reach the agents.
+    func silence() {
+        pendingSay = []
+        guard voice.isActive else { return }
+        voice.stop()
+        guard phase == .speaking || phase == .waiting, !isCollectingTurn else { return }
         listen()
     }
 
