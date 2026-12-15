@@ -35,6 +35,18 @@ struct LLMDesignerApp: App {
         .defaultPosition(.topTrailing)
         .restorationBehavior(.disabled)
 
+        // Talking with the agents: a small black window with the avatar (see `VoiceChat`).
+        Window("Voice-Chat", id: VoiceChatWindow.id) {
+            VoiceChatView()
+                .environment(session.app)
+                .environment(session)
+                .id(ObjectIdentifier(session.app))
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 380, height: 560)
+        .defaultPosition(.bottomTrailing)
+        .restorationBehavior(.disabled)
+
         // What agents and the terminal did, with the decisions of the safety rule.
         Window("Aktivität", id: ActivityWindow.id) {
             ActivityView()
@@ -128,6 +140,8 @@ struct ActivityCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
+            Button("Voice-Chat mit KI-Agenten") { openWindow(id: VoiceChatWindow.id) }
+                .keyboardShortcut("v", modifiers: [.command, .option, .control])
             Button("Aktivität von Terminal und Agenten") { openWindow(id: ActivityWindow.id) }
             Button("Action-Katalog für Agenten") { openWindow(id: ActionCatalogWindow.id) }
         }

@@ -45,6 +45,7 @@ enum AIWindow: Sendable {
     case main
     case miniChat
     case quickBar
+    case voiceChat
 }
 
 /// One order for the model, as the person gave it at an input. Guards may change it (shorten the text, note jobs

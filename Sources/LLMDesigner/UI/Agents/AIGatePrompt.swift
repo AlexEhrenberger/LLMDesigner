@@ -257,6 +257,7 @@ final class AIGatePresenter {
         case .main: MainWindow.window
         case .miniChat: MiniChatWindow.window
         case .quickBar: QuickBarController.shared.window
+        case .voiceChat: VoiceChatWindow.window
         }
         if let found, found.isVisible { return found }
         return [NSApp.keyWindow, MainWindow.window].compactMap { $0 }.first { $0.isVisible }

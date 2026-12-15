@@ -12,6 +12,18 @@ extension AppModel {
         let text = console.input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !console.isWorking else { return }
         console.input = ""
+        submitAgentOrder(text) { [weak self] in
+            if self?.agents.console.input.isEmpty == true { self?.agents.console.input = text }
+        }
+    }
+
+    /// An order for the agents from the terminal or the voice chat. `window` is where the gate asks; `tone` is how
+    /// the planner's sentence to the person sounds (the voice chat's personality); `approval` how much the task it
+    /// becomes may do without asking (nil: the task's default). `refused` gets the order back.
+    func submitAgentOrder(_ text: String, window: AIWindow = .main, tone: String? = nil, approval: ChatToolApproval? = nil,
+                          refused: (@MainActor () -> Void)? = nil) {
+        let console = agents.console
+        guard !text.isEmpty, !console.isWorking else { return }
         agents.loadIfNeeded()
 
         // A pending "brich ab" is answered without the model.
@@ -32,27 +44,25 @@ extension AppModel {
 
         if let goal = AgentConsole.orchestratorGoal(in: text) ?? (console.mode == .orchestrator ? text : nil) {
             console.add(.order, text)
-            startOrchestratorFromConsole(goal: goal)
+            startOrchestratorFromConsole(goal: goal, approval: approval)
             return
         }
 
-        askAI("Terminal: „\(Self.shortTitle(text))“", symbol: "terminal", origin: .agentSteps, text: text,
-              refused: { [weak self] in
-                  if self?.agents.console.input.isEmpty == true { self?.agents.console.input = text }
-              }) { [weak self] in
-            await self?.runAgentConsoleOrder(text)
+        askAI("Terminal: „\(Self.shortTitle(text))“", symbol: "terminal", origin: .agentSteps, text: text, window: window,
+              refused: refused) { [weak self] in
+            await self?.runAgentConsoleOrder(text, tone: tone, approval: approval)
         }
     }
 
     /// Plans the order and starts it, or saves it for its time, or steers the agents.
-    func runAgentConsoleOrder(_ text: String) async {
+    func runAgentConsoleOrder(_ text: String, tone: String? = nil, approval: ChatToolApproval? = nil) async {
         let console = agents.console
         let history = console.history
         console.add(.order, text)
         console.isWorking = true
         defer { console.isWorking = false }
         do {
-            let reply = try await planAgentTask(history: history + [(true, text)], draft: nil, console: true)
+            let reply = try await planAgentTask(history: history + [(true, text)], draft: nil, console: true, tone: tone)
             switch reply.intent {
             case .draft:
                 guard let draft = reply.draft, !draft.steps.isEmpty else {
@@ -61,7 +71,7 @@ extension AppModel {
                     return
                 }
                 console.add(.reply, reply.text)
-                startConsoleDraft(draft)
+                startConsoleDraft(draft, approval: approval)
             case .pause:
                 console.add(.reply, reply.text)
                 if let id = agents.activeRunID { pauseAgentRun(id) } else { agents.isHalted = true }
@@ -90,9 +100,11 @@ extension AppModel {
     }
 
     /// Saves the planned task and starts it, unless the words gave it a time: then it waits for that.
-    func startConsoleDraft(_ draft: AgentDraft) {
+    func startConsoleDraft(_ draft: AgentDraft, approval: ChatToolApproval? = nil) {
         let console = agents.console
-        let task = createAgentTask(draft.task())
+        var planned = draft.task()
+        if let approval { planned.options.approval = approval }
+        let task = createAgentTask(planned)
         for (index, step) in task.steps.enumerated() {
             let tools = step.kind == .action ? (step.action ?? "") : (step.tools ?? []).joined(separator: ", ")
             console.add(.plan, "\(index + 1). \(step.title)\(tools.isEmpty ? "" : "  [\(tools)]")")

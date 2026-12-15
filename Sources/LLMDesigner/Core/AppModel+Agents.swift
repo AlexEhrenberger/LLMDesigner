@@ -981,9 +981,9 @@ extension AppModel {
 
     /// One answer of the planner: a draft, or pausing, resuming or stopping the agents. `console` is the agents'
     /// terminal, whose orders start at once.
-    func planAgentTask(history: [(person: Bool, text: String)], draft: AgentDraft?, console: Bool = false) async throws -> AgentPlanner.Reply {
+    func planAgentTask(history: [(person: Bool, text: String)], draft: AgentDraft?, console: Bool = false, tone: String? = nil) async throws -> AgentPlanner.Reply {
         let (client, model) = try studioModel()
-        var messages = [ChatPayloadMessage(role: "system", content: AgentPlanner.systemPrompt(draft: draft, status: agentStatusLine, console: console))]
+        var messages = [ChatPayloadMessage(role: "system", content: AgentPlanner.systemPrompt(draft: draft, status: agentStatusLine, console: console, tone: tone))]
         for entry in history.suffix(12) {
             messages.append(ChatPayloadMessage(role: entry.person ? "user" : "assistant", content: entry.text))
         }

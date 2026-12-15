@@ -488,6 +488,8 @@ final class AppModel {
     let miniChat = MiniChat()
     /// The glowing search bar in front of all apps (see `QuickBar`).
     let quickBar = QuickBar()
+    /// The black window where the person talks with the agents (see `VoiceChat`).
+    let voiceChat = VoiceChat()
 
     // MARK: Writer Studio (see AppModel+Writer.swift)
 
