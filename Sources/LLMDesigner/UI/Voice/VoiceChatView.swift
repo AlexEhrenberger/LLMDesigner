@@ -163,6 +163,23 @@ private struct VoiceChatStage: View {
                     .contentShape(Rectangle())
                     .onTapGesture { session?.primaryAction() }
                     .help("Klick: jetzt senden, die Antwort unterbrechen oder das Mikrofon einschalten")
+                if session?.phase == .speaking {
+                    Button {
+                        session?.skip()
+                    } label: {
+                        Label("Überspringen", systemImage: "forward.end.fill")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AgentTerminalView.color(.step))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .help("Nicht weiter zuhören: die Stimme bricht ab, das Mikrofon geht sofort an (esc)")
+                }
                 Text(status(session, date: date))
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(AgentTerminalView.dim)

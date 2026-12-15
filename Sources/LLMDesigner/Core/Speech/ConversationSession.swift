@@ -65,6 +65,11 @@ final class ConversationSession {
     @ObservationIgnored private var pendingSay: [(text: String, voice: VoiceChoice, rate: Double)] = []
     /// A finished turn waits for the recogniser's last words: listening again now would drop it.
     @ObservationIgnored private var isCollectingTurn = false
+    /// The microphone is being switched off before the voice speaks; what `say` gets meanwhile waits in `afterRelease`.
+    @ObservationIgnored private var releasingMic: Task<Void, Never>?
+    @ObservationIgnored private var afterRelease: [(text: String, voice: VoiceChoice, rate: Double)] = []
+    /// After the microphone is off, a Bluetooth headset needs a moment to switch back from its call profile.
+    private static let micSettle: Duration = .milliseconds(300)
 
     init(app: AppModel, chatID: Chat.ID?) {
         self.app = app
@@ -97,7 +102,8 @@ final class ConversationSession {
     func primaryAction() {
         switch phase {
         case .listening: endTurn()
-        case .waiting, .speaking: interrupt()
+        // In the voice chat a click on the avatar skips, so a spoken turn still being collected isn't lost.
+        case .waiting, .speaking: if onTurn == nil { interrupt() } else { skip() }
         case .paused: toggleMute()
         case .failed: listen()
         case .starting: break
@@ -127,10 +133,38 @@ final class ConversationSession {
         guard phase == .waiting || phase == .speaking else { return }
         // The person wants silence: what was held back goes too.
         pendingSay = []
+        afterRelease = []
         voice.stop()
         answerID = nil
         if let chatID, let app, app.isGenerating(chatID) { app.stopGeneration(in: chatID) }
         listen()
+    }
+
+    /// The voice chat's skip button: the voice stops at once, nothing held back follows, and the microphone is on
+    /// again right away (also when it had been switched off). A spoken turn still being collected goes on to the
+    /// agents first.
+    func skip() {
+        guard !isEnding else { return }
+        pendingSay = []
+        afterRelease = []
+        voice.stop()
+        isMuted = false
+        switch phase {
+        case .paused, .failed: return listen()
+        case .waiting, .speaking: break
+        case .listening, .starting: return
+        }
+        guard !isCollectingTurn else { return }
+        // The microphone is still switching off: switching it on now would race with that.
+        if let releasingMic {
+            Task {
+                await releasingMic.value
+                guard phase == .waiting || phase == .speaking, !voice.isActive, !isCollectingTurn, afterRelease.isEmpty else { return }
+                listen()
+            }
+        } else {
+            listen()
+        }
     }
 
     // MARK: Listening
@@ -261,8 +295,9 @@ final class ConversationSession {
         turnWatcher?.cancel()
         phase = .waiting
         isCollectingTurn = true
+        let release = releaseMic()
         Task {
-            await stopRecogniser()
+            await release.value
             isCollectingTurn = false
             guard self.turn == turn, !isEnding else { return }
             let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -341,10 +376,40 @@ final class ConversationSession {
             turnWatcher?.cancel()
             transcript = ""
             phase = .waiting
-            Task { await stopRecogniser() }
+            releaseMic()
         case .waiting, .speaking:
             break
         }
+        // Speaking while the microphone is still switching off loses the sound on a Bluetooth headset.
+        guard releasingMic == nil else {
+            afterRelease.append((text, choice, rate))
+            return
+        }
+        speakNow(text, voice: choice, rate: rate)
+    }
+
+    /// Switches the microphone off and waits until the output is settled; then speaks what waited for it.
+    @discardableResult
+    private func releaseMic() -> Task<Void, Never> {
+        if let releasingMic { return releasingMic }
+        let task = Task {
+            await stopRecogniser()
+            try? await Task.sleep(for: Self.micSettle)
+        }
+        releasingMic = task
+        Task {
+            await task.value
+            guard releasingMic == task else { return }
+            releasingMic = nil
+            let waiting = afterRelease
+            afterRelease = []
+            guard !isEnding else { return }
+            for item in waiting { speakNow(item.text, voice: item.voice, rate: item.rate) }
+        }
+        return task
+    }
+
+    private func speakNow(_ text: String, voice choice: VoiceChoice, rate: Double) {
         if !voice.isActive { voice.begin(voice: choice, rate: rate) }
         // Short replies are easily taken for another language; the voice chat speaks German unless there is more.
         voice.enqueue(text, language: text.count >= 60 ? SpeakableText.language(of: text) : language)
@@ -361,7 +426,7 @@ final class ConversationSession {
 
     /// A turn of the voice chat brought nothing to say: listen again.
     func listenAgain() {
-        guard phase == .waiting, !voice.isActive, !isCollectingTurn else { return }
+        guard phase == .waiting, !voice.isActive, !isCollectingTurn, releasingMic == nil, afterRelease.isEmpty else { return }
         listen()
     }
 
@@ -369,6 +434,7 @@ final class ConversationSession {
     /// again – unless a turn of the person is still being collected, which must reach the agents.
     func silence() {
         pendingSay = []
+        afterRelease = []
         guard voice.isActive else { return }
         voice.stop()
         guard phase == .speaking || phase == .waiting, !isCollectingTurn else { return }
@@ -381,7 +447,7 @@ final class ConversationSession {
             // A short pause, so the end of the voice doesn't reach the microphone.
             try? await Task.sleep(for: .milliseconds(250))
             // A sentence `say` started in the meantime is still playing: the microphone stays off until it is over.
-            guard self.turn == turn, phase == .speaking || phase == .waiting, !voice.isActive else { return }
+            guard self.turn == turn, phase == .speaking || phase == .waiting, !voice.isActive, releasingMic == nil, afterRelease.isEmpty else { return }
             listen()
         }
     }
