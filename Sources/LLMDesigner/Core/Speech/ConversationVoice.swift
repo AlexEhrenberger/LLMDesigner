@@ -30,7 +30,11 @@ final class ConversationVoice {
 
     private var queue: [(text: String, language: String)] = []
     private var worker: Task<Void, Never>?
-    private var playing: Set<Int> = []
+    /// Clips handed to the player and not yet heard to the end, by number: kept so they can be played again when
+    /// the output device drops them.
+    private var playing: [Int: AVAudioPCMBuffer] = [:]
+    /// Counts restarts after a lost output, so a late retry of an earlier loss does nothing.
+    private var restarts = 0
     private var nextClip = 0
     /// Counts answers, so callbacks of an interrupted answer are ignored.
     private var answer = 0
@@ -81,7 +85,7 @@ final class ConversationVoice {
         worker?.cancel()
         worker = nil
         queue = []
-        playing = []
+        playing = [:]
         if engine.isRunning { player.stop() }
         levels.reset()
         isActive = false
@@ -149,21 +153,11 @@ final class ConversationVoice {
     }
 
     private func play(_ clip: AVAudioPCMBuffer, token: Int) {
-        if !engine.isRunning {
-            do {
-                try engine.start()
-            } catch {
-                onNotice?("Die Tonausgabe konnte nicht gestartet werden: \(error.localizedDescription)")
-                return
-            }
+        guard startEngine() else {
+            onNotice?("Die Tonausgabe konnte nicht gestartet werden.")
+            return
         }
-        let id = nextClip
-        nextClip += 1
-        playing.insert(id)
-        player.scheduleBuffer(clip, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in self?.clipPlayed(id, token: token) }
-        }
-        levels.append(AudioClip.envelope(of: clip, window: Self.levelWindow), step: Self.levelWindow / Double(tempo.rate))
+        schedule(clip, token: token)
         if !player.isPlaying { player.play() }
         if !hasStarted {
             hasStarted = true
@@ -171,8 +165,31 @@ final class ConversationVoice {
         }
     }
 
+    /// Starts the engine if it stopped. A player of a stopped engine may still claim to be playing while it holds
+    /// nothing that will sound, so it is reset: the next `play()` really starts it.
+    private func startEngine() -> Bool {
+        guard !engine.isRunning else { return true }
+        do {
+            try engine.start()
+        } catch {
+            return false
+        }
+        player.stop()
+        return true
+    }
+
+    private func schedule(_ clip: AVAudioPCMBuffer, token: Int) {
+        let id = nextClip
+        nextClip += 1
+        playing[id] = clip
+        player.scheduleBuffer(clip, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in self?.clipPlayed(id, token: token) }
+        }
+        levels.append(AudioClip.envelope(of: clip, window: Self.levelWindow), step: Self.levelWindow / Double(tempo.rate))
+    }
+
     private func clipPlayed(_ id: Int, token: Int) {
-        guard token == answer, playing.remove(id) != nil else { return }
+        guard token == answer, playing.removeValue(forKey: id) != nil else { return }
         finishIfDone()
     }
 
@@ -185,16 +202,37 @@ final class ConversationVoice {
         onFinish?()
     }
 
-    /// The output device changed (e.g. headphones): the engine stopped and lost what was scheduled.
-    /// The answer goes on with the next piece.
+    /// The output device changed: the engine stopped and dropped what was scheduled. With a Bluetooth headset this
+    /// happens whenever the microphone goes on or off (it switches between its music and its call profile), so often
+    /// right while the voice speaks. The clips not yet heard are played again from their start instead of being lost.
     private func outputChanged() {
+        let lost = playing.sorted { $0.key < $1.key }.map(\.value)
         if engine.isRunning { player.stop() }
-        playing = []
+        playing = [:]
         levels.reset()
-        if isActive, !queue.isEmpty || worker != nil {
-            try? engine.start()
+        restarts += 1
+        guard isActive, !lost.isEmpty || !queue.isEmpty || worker != nil else { return finishIfDone() }
+        resume(lost, token: answer, restart: restarts, attempt: 0)
+    }
+
+    /// Restarts the output and plays `lost` again. Right after the change the device may not be ready yet, so it
+    /// tries a few times before giving up on the lost clips.
+    private func resume(_ lost: [AVAudioPCMBuffer], token: Int, restart: Int, attempt: Int) {
+        guard token == answer, restart == restarts else { return }
+        guard startEngine() else {
+            guard attempt < 8 else {
+                onNotice?("Die Tonausgabe ist nach dem Wechsel des Ausgabegeräts nicht zurückgekommen.")
+                return finishIfDone()
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                self?.resume(lost, token: token, restart: restart, attempt: attempt + 1)
+            }
+            return
         }
-        finishIfDone()
+        guard !lost.isEmpty else { return }
+        for clip in lost { schedule(clip, token: token) }
+        player.play()
     }
 }
 
