@@ -25,6 +25,8 @@ extension AppModel {
         isSkillPickerShown = false
         isPersonaPickerShown = false
         speechReader.stop()
+        // One microphone: the voice chat stops listening.
+        if let voice = voiceChat.session, !voice.isMuted { voice.toggleMute() }
         // Dictated text stays in the composer.
         Task { await stopDictation() }
         let session = ConversationSession(app: self, chatID: selectedChatID)

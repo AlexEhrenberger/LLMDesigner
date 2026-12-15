@@ -363,9 +363,12 @@ extension AppModel {
 
     /// An orchestrator for a goal typed in the agents' terminal: it is saved as a task and starts at once. It proposes
     /// criteria before its agents work; the person confirms them in the terminal, the power access or AgentSteps.
-    func startOrchestratorFromConsole(goal: String) {
+    func startOrchestratorFromConsole(goal: String, approval: ChatToolApproval? = nil) {
         let console = agents.console
-        let task = createAgentTask(.orchestrator(title: Self.shortTitle(goal), goal: goal))
+        var planned = AgentTask.orchestrator(title: Self.shortTitle(goal), goal: goal)
+        // Its agents take the orchestrator's options.
+        if let approval { planned.options.approval = approval }
+        let task = createAgentTask(planned)
         do {
             let run = try enqueueAgentRun(task.id, trigger: .terminal)
             if agents.activeRunID == run.id {
@@ -409,7 +412,8 @@ enum OrchestratorPrompts {
 
     static func thinkingSystem(parallel: Bool) -> String {
         """
-        Du bist der Orchestrator in der App LLM Designer. Du zerlegst ein Ziel in Aufträge für Agenten. Jeder Agent ist ein kleines Sprachmodell, das mit frischem Kopf genau einen Auftrag mit wenigen Werkzeugen erledigt und danach berichtet.
+        \(AgentIdentity.description)
+        In dieser Rolle bist du der Orchestrator. Du zerlegst ein Ziel in Aufträge für Agenten. Jeder Agent ist ein kleines Sprachmodell, das mit frischem Kopf genau einen Auftrag mit wenigen Werkzeugen erledigt und danach berichtet.
         Regeln:
         1. ueberlegung: zwei bis vier Sätze, wie du das Ziel erreichst.
         2. kriterienVorschlag: höchstens fünf prüfbare Akzeptanzkriterien, die das Ziel messbar machen (Umfang, Inhalt, Form). Kriterien, die die Person schon nennt, wiederholst du nicht.

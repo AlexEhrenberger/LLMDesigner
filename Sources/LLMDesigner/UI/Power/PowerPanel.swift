@@ -20,6 +20,7 @@ struct PowerPanel: View {
                     tab == .agents ? app.agents.openQuestions.count + (app.agents.activeRunID == nil ? 0 : 1) : nil
                 }
                 Spacer(minLength: 0)
+                VoiceChatButton(labeled: false)
                 IconButton(systemName: "list.bullet.indent", help: "Zurück zum Inhaltsverzeichnis", size: 13, frameSize: Theme.titleBarControlSize) {
                     app.togglePower()
                 }

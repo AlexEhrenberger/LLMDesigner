@@ -88,14 +88,16 @@ enum AgentPlanner {
     }
 
     /// `console`: the order comes from the agents' terminal and starts at once, so the model plans instead of asking.
-    static func systemPrompt(draft: AgentDraft?, status: String, console: Bool = false, now: Date = Date()) -> String {
+    /// `tone`: how the sentence to the person sounds (the voice chat's personality); the plan stays the same.
+    static func systemPrompt(draft: AgentDraft?, status: String, console: Bool = false, tone: String? = nil, now: Date = Date()) -> String {
         let groups = AgentToolbox.groups.map { "- \($0.id): \($0.label)" }.joined(separator: "\n")
         let terminal = console ? """
 
         Die Person tippt im Terminal der Agenten einen Auftrag, und der Plan startet sofort. Darum: Ist es ein Auftrag, antworte mit absicht „entwurf“ und einem vollständigen Plan, ohne nachzufragen; triff fehlende Annahmen selbst (Länge, Titel, Ton) und nenne sie in der antwort. Bezieht sich der Auftrag auf einen früheren („daraus“, „das“), plane mit dem, was jener angelegt hat. Eine Präsentation aus einem Text: erst das Dokument im Writer, dann ein Schritt mit presenter.core, der die Folien aus diesem Dokument macht.
         """ : ""
         return """
-        Du hilfst der Person, in der App LLM Designer eine agentische Aufgabe zu planen. Ein kleines Sprachmodell führt sie später allein aus, Schritt für Schritt, jeder Schritt mit frischem Kopf.
+        \(AgentIdentity.description)
+        Du hilfst der Person, in LLM Designer eine agentische Aufgabe zu planen. Ein kleines Sprachmodell führt sie später allein aus, Schritt für Schritt, jeder Schritt mit frischem Kopf.
         Regeln für den Plan:
         1. 1 bis 6 Schritte. Jeder Schritt ist eine klar begrenzte Arbeit.
         2. Der Auftrag eines Schritts sagt genau, was zu tun ist und was danach vorliegt, z. B. „Lege ein Dokument mit dem Titel X an und schreibe …“. Plane nur, was die Person verlangt: keine Schritte zum Aufräumen, Löschen oder Abschließen, die sie nicht genannt hat.
@@ -107,7 +109,7 @@ enum AgentPlanner {
         7. antwort: ein bis drei Sätze an die Person, auf Deutsch. Fehlt etwas Wichtiges, frage danach.
         Heute ist \(now.formatted(date: .complete, time: .shortened)).
         Bisheriger Entwurf: \(draft.map(describe) ?? "keiner")
-        Stand der Agenten: \(status)\(terminal)
+        Stand der Agenten: \(status)\(terminal)\(tone.map { voice in "\n\nDie antwort wird vorgelesen. Sprich wie im Gespräch, ohne Markdown, Listen oder Emojis. Dein Ton: \(voice) Der Ton gilt nur für die antwort; der Plan bleibt sachlich und vollständig." } ?? "")
         """
     }
 

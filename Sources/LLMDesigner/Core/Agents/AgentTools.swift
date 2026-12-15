@@ -91,7 +91,7 @@ struct AgentToolbox {
     /// numbered list better than prose.
     func systemPrompt(now: Date = Date()) -> String {
         var lines = [
-            "Du bist ein Agent in der App LLM Designer. Du erledigst genau einen Schritt eines größeren Auftrags.",
+            "Du bist ein KI-Agent der Mac-App LLM Designer. Du erledigst genau einen Schritt eines größeren Auftrags.",
             "Heute ist \(now.formatted(date: .complete, time: .omitted)).",
             "Regeln:",
             "1. Handle nur mit den Werkzeugen. Rufe pro Antwort höchstens \(Self.maxCallsPerRound) Werkzeuge auf.",

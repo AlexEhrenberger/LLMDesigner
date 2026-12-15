@@ -34,7 +34,8 @@ final class ConversationVoice {
     private var nextClip = 0
     /// Counts answers, so callbacks of an interrupted answer are ignored.
     private var answer = 0
-    private var isActive = false
+    /// An answer is under way: begun and not yet played to its end.
+    private(set) var isActive = false
     private var isFinished = false
     private var hasStarted = false
 
@@ -60,9 +61,10 @@ final class ConversationVoice {
         isActive = true
     }
 
-    /// Queues a piece of plain text (see `SpokenAnswerSegmenter`); `language` is a two-letter code.
+    /// Queues a piece of plain text (see `SpokenAnswerSegmenter`); `language` is a two-letter code. After `finish()`
+    /// a piece may still join while the answer plays (the voice chat's replies come one after the other).
     func enqueue(_ text: String, language: String) {
-        guard isActive, !isFinished else { return }
+        guard isActive else { return }
         queue.append((text, language))
         startWorker()
     }
@@ -133,11 +135,17 @@ final class ConversationVoice {
                 onNotice?("\(error.localizedDescription) Es spricht stattdessen die macOS-Stimme.")
             }
         }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = SpeechReader.bestVoice(forLanguage: language)
-        utterance.prefersAssistiveTechnologySettings = false
-        guard let pieces = try? await systemVoice.render(utterance), !Task.isCancelled else { return nil }
-        return AudioClip.convert(pieces, to: format)
+        // A second try when the voice gave no sound without being stopped, so no sentence is lost.
+        for _ in 0..<2 {
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = SpeechReader.bestVoice(forLanguage: language)
+            utterance.prefersAssistiveTechnologySettings = false
+            let pieces = try? await systemVoice.render(utterance)
+            if Task.isCancelled { return nil }
+            if let pieces, let clip = AudioClip.convert(pieces, to: format) { return clip }
+        }
+        onNotice?("Ein Satz ließ sich nicht sprechen; er steht im Fenster.")
+        return nil
     }
 
     private func play(_ clip: AVAudioPCMBuffer, token: Int) {
@@ -297,11 +305,17 @@ enum AudioClip {
 }
 
 /// Renders text with a macOS voice into PCM buffers instead of playing it, so it runs through the same engine.
+/// Every rendering has a number: the synthesizer reports the end of an utterance more than once (an empty buffer,
+/// sometimes a second one, then `didFinish` or `didCancel`), and a late report of the previous sentence must not end
+/// the next one before it has sound – that sentence would be skipped without a word.
 private final class SystemVoiceRenderer: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let synthesizer = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var pieces: [AVAudioPCMBuffer] = []
     private var continuation: CheckedContinuation<[AVAudioPCMBuffer], Error>?
+    /// The rendering under way and its utterance.
+    private var current = 0
+    private var utterance: AVSpeechUtterance?
 
     override init() {
         super.init()
@@ -310,33 +324,41 @@ private final class SystemVoiceRenderer: NSObject, AVSpeechSynthesizerDelegate, 
 
     @MainActor
     func render(_ utterance: AVSpeechUtterance) async throws -> [AVAudioPCMBuffer] {
-        try await withTaskCancellationHandler {
+        let number = lock.withLock {
+            current += 1
+            return current
+        }
+        return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 lock.withLock {
                     pieces = []
                     self.continuation = continuation
+                    self.utterance = utterance
                 }
                 // The synthesizer ends with an empty buffer (sometimes two); the first one completes the clip.
                 synthesizer.write(utterance) { [weak self] buffer in
                     guard let self, let pcm = buffer as? AVAudioPCMBuffer else { return }
                     if pcm.frameLength == 0 {
-                        self.complete(nil)
+                        self.complete(nil, number: number)
                     } else if let copy = AudioClip.copy(pcm) {
-                        self.lock.withLock { self.pieces.append(copy) }
+                        self.lock.withLock { if self.current == number { self.pieces.append(copy) } }
                     }
                 }
             }
         } onCancel: {
-            complete(CancellationError())
+            complete(CancellationError(), number: number)
             synthesizer.stopSpeaking(at: .immediate)
         }
     }
 
-    private func complete(_ error: Error?) {
+    /// Ends rendering `number`, unless another one has begun since.
+    private func complete(_ error: Error?, number: Int) {
         let (continuation, pieces) = lock.withLock {
+            guard current == number else { return (nil as CheckedContinuation<[AVAudioPCMBuffer], Error>?, [AVAudioPCMBuffer]()) }
             defer {
                 self.continuation = nil
                 self.pieces = []
+                self.utterance = nil
             }
             return (self.continuation, self.pieces)
         }
@@ -348,11 +370,16 @@ private final class SystemVoiceRenderer: NSObject, AVSpeechSynthesizerDelegate, 
         }
     }
 
+    /// The rendering an utterance belongs to, if it is still the one under way.
+    private func number(of utterance: AVSpeechUtterance) -> Int? {
+        lock.withLock { self.utterance === utterance ? current : nil }
+    }
+
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        complete(nil)
+        if let number = number(of: utterance) { complete(nil, number: number) }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        complete(CancellationError())
+        if let number = number(of: utterance) { complete(CancellationError(), number: number) }
     }
 }

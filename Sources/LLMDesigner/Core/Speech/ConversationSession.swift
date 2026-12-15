@@ -59,6 +59,10 @@ final class ConversationSession {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     /// Counts turns, so work for a turn that was cut short is dropped.
     @ObservationIgnored private var turn = 0
+    /// Set by the voice chat: a finished turn goes here instead of into a chat, and what comes back is spoken with `say`.
+    @ObservationIgnored var onTurn: ((String) -> Void)?
+    /// What `say` got while the person was speaking: it follows once their turn is over.
+    @ObservationIgnored private var pendingSay: [(text: String, voice: VoiceChoice, rate: Double)] = []
 
     init(app: AppModel, chatID: Chat.ID?) {
         self.app = app
@@ -66,7 +70,9 @@ final class ConversationSession {
         voice.onStart = { [weak self] in
             guard let self, self.phase == .waiting else { return }
             self.phase = .speaking
-            self.transcript = ""
+            // In the voice chat the avatar may start speaking while a spoken turn is still being collected
+            // (`endTurn` waits for the recogniser's last words): clearing it here would drop what the person said.
+            if self.onTurn == nil { self.transcript = "" }
         }
         voice.onFinish = { [weak self] in self?.answerPlayed() }
         voice.onNotice = { [weak self] message in self?.show(message) }
@@ -106,6 +112,8 @@ final class ConversationSession {
             transcript = ""
             phase = .paused
             Task { await stopRecogniser() }
+            // The person's words are dropped, not what the voice chat held back for after them.
+            sayPending()
         } else if !isMuted, phase == .paused {
             listen()
         }
@@ -115,6 +123,8 @@ final class ConversationSession {
     /// Stops the answer (writing and speaking) and listens again.
     func interrupt() {
         guard phase == .waiting || phase == .speaking else { return }
+        // The person wants silence: what was held back goes too.
+        pendingSay = []
         voice.stop()
         answerID = nil
         if let chatID, let app, app.isGenerating(chatID) { app.stopGeneration(in: chatID) }
@@ -131,6 +141,12 @@ final class ConversationSession {
         transcript = ""
         isThinking = false
         turnWatcher?.cancel()
+        // What the voice chat had to hold back while the person spoke comes first; listening follows afterwards.
+        if !pendingSay.isEmpty {
+            phase = .waiting
+            sayPending()
+            return
+        }
         guard !isMuted else {
             phase = .paused
             return
@@ -254,6 +270,12 @@ final class ConversationSession {
     // MARK: Answer
 
     private func send(_ text: String) {
+        if let onTurn {
+            language = SpeakableText.language(of: text)
+            onTurn(text)
+            sayPending()
+            return
+        }
         guard let app else { return }
         // A shortcut such as ⌘N may have switched chats in the meantime.
         if let chatID, app.selectedChatID != chatID, app.chat(chatID) != nil { app.selectChat(chatID) }
@@ -299,12 +321,53 @@ final class ConversationSession {
         for piece in pieces { voice.enqueue(piece, language: language) }
     }
 
+    // MARK: Speaking without a chat (voice chat)
+
+    /// Speaks text that is not a chat answer: the voice chat's replies and what the agents do. The microphone goes
+    /// off while it plays, so the voice can't hear itself, and listens again afterwards. While the person is in the
+    /// middle of a sentence, the text waits for the end of their turn.
+    func say(_ text: String, voice choice: VoiceChoice, rate: Double) {
+        guard !isEnding, Self.hasWords(text) else { return }
+        switch phase {
+        case .listening where Self.hasWords(transcript):
+            pendingSay.append((text, choice, rate))
+            return
+        case .listening, .paused, .failed, .starting:
+            turn += 1
+            turnWatcher?.cancel()
+            transcript = ""
+            phase = .waiting
+            Task { await stopRecogniser() }
+        case .waiting, .speaking:
+            break
+        }
+        if !voice.isActive { voice.begin(voice: choice, rate: rate) }
+        // Short replies are easily taken for another language; the voice chat speaks German unless there is more.
+        voice.enqueue(text, language: text.count >= 60 ? SpeakableText.language(of: text) : language)
+        voice.finish()
+    }
+
+    /// Speaks what `say` held back while the person was speaking.
+    private func sayPending() {
+        guard !pendingSay.isEmpty else { return }
+        let pending = pendingSay
+        pendingSay = []
+        for item in pending { say(item.text, voice: item.voice, rate: item.rate) }
+    }
+
+    /// A turn of the voice chat brought nothing to say: listen again.
+    func listenAgain() {
+        guard phase == .waiting, !voice.isActive else { return }
+        listen()
+    }
+
     private func answerPlayed() {
         let turn = self.turn
         Task {
             // A short pause, so the end of the voice doesn't reach the microphone.
             try? await Task.sleep(for: .milliseconds(250))
-            guard self.turn == turn, phase == .speaking || phase == .waiting else { return }
+            // A sentence `say` started in the meantime is still playing: the microphone stays off until it is over.
+            guard self.turn == turn, phase == .speaking || phase == .waiting, !voice.isActive else { return }
             listen()
         }
     }
@@ -315,6 +378,7 @@ final class ConversationSession {
         turnWatcher?.cancel()
         phase = .failed(message)
         Task { await stopRecogniser() }
+        sayPending()
     }
 
     private func show(_ message: String) {

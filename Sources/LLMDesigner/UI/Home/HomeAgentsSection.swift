@@ -29,6 +29,7 @@ struct HomeAgentsSection: View {
                 .focusable(false)
                 .help(app.homeAgentsOpen ? "Terminal der Agenten einklappen" : "Terminal der Agenten ausklappen")
                 Spacer()
+                VoiceChatButton()
                 Button("AgentSteps") { app.openAgentSteps() }
                     .buttonStyle(.link)
                     .font(.system(size: 11.5))
@@ -320,15 +321,15 @@ struct AgentAvatar: View {
     var orchestrator = false
 
     static let orchestratorColor = Color(nsColor: NSColor(hex: 0xFF9A3C))
-    private static let violetHead = Color(nsColor: NSColor(hex: 0xA996FF))
-    private static let violetShade = Color(nsColor: NSColor(hex: 0x7C69D6))
+    static let violetHead = Color(nsColor: NSColor(hex: 0xA996FF))
+    static let violetShade = Color(nsColor: NSColor(hex: 0x7C69D6))
     private static let orangeShade = Color(nsColor: NSColor(hex: 0xD06F1E))
     private var head: Color { orchestrator ? Self.orchestratorColor : Self.violetHead }
     private var headShade: Color { orchestrator ? Self.orangeShade : Self.violetShade }
-    private static let face = Color(nsColor: NSColor(hex: 0x17142A))
-    private static let eye = Color(nsColor: NSColor(hex: 0xEDEDF5))
-    private static let pupil = Color(nsColor: NSColor(hex: 0x0B0B0E))
-    private static let glow: [Color] = [0xA996FF, 0x5CC8E8, 0x3FD68F, 0xF2C14C].map { Color(nsColor: NSColor(hex: $0)) }
+    static let face = Color(nsColor: NSColor(hex: 0x17142A))
+    static let eye = Color(nsColor: NSColor(hex: 0xEDEDF5))
+    static let pupil = Color(nsColor: NSColor(hex: 0x0B0B0E))
+    static let glow: [Color] = [0xA996FF, 0x5CC8E8, 0x3FD68F, 0xF2C14C].map { Color(nsColor: NSColor(hex: $0)) }
 
     var body: some View {
         Canvas { context, size in
