@@ -94,6 +94,13 @@ extension AppModel {
         }
     }
 
+    /// The avatar's voice on or off. Off, it stops at once and only writes.
+    func toggleVoiceChatSilence() {
+        let chat = voiceChat
+        chat.isSilent.toggle()
+        if chat.isSilent { chat.session?.silence() }
+    }
+
     /// Shows and speaks a sentence of the avatar.
     func voiceChatSay(_ text: String) {
         let chat = voiceChat
@@ -101,6 +108,7 @@ extension AppModel {
         let shown = text.drop { !$0.isLetter && !$0.isNumber && $0 != "„" }.trimmingCharacters(in: .whitespaces)
         guard !shown.isEmpty else { return }
         chat.add(.avatar, shown)
+        guard !chat.isSilent else { return }
         let spoken = SpeakableText.from(markdown: shown)
         if let speaker = chat.speaker {
             speaker(spoken)

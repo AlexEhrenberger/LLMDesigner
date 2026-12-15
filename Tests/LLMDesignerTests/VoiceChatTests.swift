@@ -245,4 +245,27 @@ struct VoiceChatTests {
         #expect(spoken.last?.contains("Danach kümmere ich mich darum") == true)
         #expect(chat.lines.contains { $0.kind == .person && $0.text == order })
     }
+
+    @Test("Stumm geschaltet schreibt der Agent nur noch")
+    func silentWritesOnly() {
+        let app = TestApp.model()
+        let chat = app.voiceChat
+        var spoken: [String] = []
+        chat.speaker = { spoken.append($0) }
+        let before = chat.isSilent
+        defer {
+            chat.speaker = nil
+            chat.isSilent = before
+        }
+        chat.isSilent = false
+        app.toggleVoiceChatSilence()
+        #expect(chat.isSilent)
+        let sentence = "Stumm \(UUID().uuidString.prefix(6))"
+        app.voiceChatSay(sentence)
+        #expect(spoken.isEmpty)
+        #expect(chat.lines.last?.text == sentence)
+        app.toggleVoiceChatSilence()
+        app.voiceChatSay(sentence)
+        #expect(spoken == [sentence])
+    }
 }

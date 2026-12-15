@@ -89,6 +89,11 @@ private struct VoiceChatTopBar: View {
             bar(chat.pinned ? "pin.fill" : "pin", chat.pinned ? "Nicht mehr über allen Fenstern halten" : "Über allen Fenstern halten", on: chat.pinned) {
                 chat.pinned.toggle()
             }
+            bar(chat.isSilent ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                chat.isSilent ? "Stimme einschalten: der Agent spricht wieder" : "Agent stumm schalten: er schreibt nur noch, das Mikrofon bleibt an",
+                on: !chat.isSilent) {
+                app.toggleVoiceChatSilence()
+            }
             let muted = chat.session?.isMuted ?? false
             bar(muted ? "mic.slash.fill" : "mic.fill", muted ? "Mikrofon einschalten" : "Mikrofon ausschalten", on: !muted) {
                 chat.session?.toggleMute()
@@ -197,6 +202,7 @@ private struct VoiceChatStage: View {
         case .failed(let message)?: parts.append(message)
         case nil: break
         }
+        if chat.isSilent { parts.append("stumm") }
         if let activity = chat.activity(at: date) { parts.append(activity.label) }
         if let emotion = chat.emotion(at: date) { parts.append(emotion.label) }
         return parts.joined(separator: " · ")
