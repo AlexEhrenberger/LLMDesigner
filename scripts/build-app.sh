@@ -11,10 +11,13 @@ APP="build/LLM Designer.app"
 swift build -c "$CONFIG"
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
-if [ ! -f Resources/AppIcon.icns ]; then
+# The icon is drawn in code (AppIconArt.swift, shared with the Dock animation); it is made again when the drawing changes.
+if [ ! -f Resources/AppIcon.icns ] || [ Sources/LLMDesigner/App/AppIconArt.swift -nt Resources/AppIcon.icns ] \
+    || [ scripts/make-icon.swift -nt Resources/AppIcon.icns ]; then
     echo "Erzeuge App-Icon…"
     WORK="$(mktemp -d)"
-    swift scripts/make-icon.swift "$WORK/icon.png"
+    swiftc -parse-as-library scripts/make-icon.swift Sources/LLMDesigner/App/AppIconArt.swift -o "$WORK/make-icon"
+    "$WORK/make-icon" "$WORK/icon.png"
     mkdir -p "$WORK/AppIcon.iconset"
     for size in 16 32 128 256 512; do
         sips -z $size $size "$WORK/icon.png" --out "$WORK/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
