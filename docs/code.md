@@ -18,7 +18,7 @@ scripts/test.sh                       # alle Tests (Swift Testing)
 scripts/test.sh --filter PowerTextTests
 ```
 
-`build-app.sh` erzeugt beim ersten Lauf das App-Icon, kopiert `mermaid.min.js`, die Folien-Designs (`Resources/SlideDesigns/*.css`) und die Schrift-Bundles von SwiftMath ins Bundle und signiert ad hoc. `test.sh` ergänzt die Suchpfade für Swift Testing, die bei den Command Line Tools fehlen.
+`build-app.sh` erzeugt das App-Icon neu, wenn sich seine Zeichnung (`App/AppIconArt.swift`, den Roboter der Agenten) geändert hat; dieselbe Zeichnung bewegt `App/DockIcon.swift` im Dock, solange Agenten arbeiten. Danach kopiert es `mermaid.min.js`, die Folien-Designs (`Resources/SlideDesigns/*.css`) und die Schrift-Bundles von SwiftMath ins Bundle und signiert ad hoc. `test.sh` ergänzt die Suchpfade für Swift Testing, die bei den Command Line Tools fehlen.
 
 Voraussetzungen zur Laufzeit (optional, je nach Funktion): LM Studio oder Kapitsa, Draw Things, Python mit matplotlib/numpy, Tectonic.
 
