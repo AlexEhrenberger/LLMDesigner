@@ -320,6 +320,7 @@ struct AgentRun: StoredRecord {
 
     var shortID: String { String(id.uuidString.prefix(8)).lowercased() }
     var agentLabel: String? { orchestration != nil ? "Orchestrator" : agentNumber.map { "Agent \($0)" } }
+    var logContext: ActivityLog.Context { ActivityLog.Context(agent: agentLabel, run: id) }
     var isOrchestrator: Bool { orchestration != nil }
     var doneCount: Int { steps.filter { $0.state == .done || $0.state == .skipped }.count }
     var currentStepIndex: Int? { steps.firstIndex { $0.state == .running } ?? steps.firstIndex { $0.state == .pending } }

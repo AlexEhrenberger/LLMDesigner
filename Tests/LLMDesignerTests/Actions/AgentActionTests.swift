@@ -228,6 +228,61 @@ extension ActionSuites {
             #expect(h.app.document(UUID(uuidString: doc)!) == nil)
         }
 
+        // MARK: Activity log
+
+        /// Everything the app's activity log holds so far.
+        private func activityLog() throws -> String {
+            let log = try #require(h.app.activityLog)
+            log.flush()
+            return try log.files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
+        }
+
+        @Test func theActivityLogTellsRoundByRoundWhyAModelStepFailed() async throws {
+            prepare()
+            defer { finish() }
+            let title = "Wiederholt \(UUID().uuidString.prefix(6))"
+            let call = (name: "writer_doc_create", arguments: #"{"title":"\#(title)","markdown":"Gleich"}"#)
+            try await withServer([.tools([call]), .tools([call]), .tools([call])]) { _ in
+                let task = try await createTask("Wiederholt sich", steps: [
+                    ["kind": "agent", "title": "Dreimal dasselbe", "instruction": "Lege ein Dokument an.", "tools": ["writer.core"]],
+                ], extra: ["branch": false])
+                let id = try await start(task)
+                let run = try await waitFor(id) { $0.state.isOver }
+                #expect(run.state == .failed)
+
+                let text = try activityLog()
+                let short = ActivityLog.short(id)
+                let mine = text.split(separator: "\n").filter { $0.contains("lauf \(short)") }
+                #expect(mine.contains { $0.contains("ki-schritt") && $0.contains("„Dreimal dasselbe“ beginnt") })
+                #expect(mine.contains { $0.contains("Runde 1/") && $0.contains("writer_doc_create") })
+                #expect(mine.contains { $0.contains("FEHLER") && $0.contains("derselbe Aufruf zum dritten Mal (writer_doc_create)") })
+                #expect(mine.contains { $0.contains("FEHLER") && $0.contains("Zustand läuft → Fehler") })
+                #expect(text.contains("Parameter: {\"title\":\"\(title)\""), "die Parameter des wiederholten Aufrufs")
+                #expect(text.contains("Modell fake"))
+            }
+        }
+
+        @Test func aCancelledRunNamesWhoCancelledItInTheActivityLog() async throws {
+            prepare()
+            defer { finish() }
+            let doc = try await h.document("Bleibt auch.")
+            let task = try await createTask("Wird abgebrochen", steps: [
+                ["kind": "action", "title": "Löschen", "action": "writer.doc.delete", "arguments": ["doc": .string(doc)]],
+            ], extra: ["branch": false])
+            let id = try await start(task)
+            _ = try await waitFor(id) { $0.state == .asking }
+            try await h.call("agents.run.cancel", ["id": .string(id.uuidString)])
+            let run = try await waitFor(id) { $0.state.isOver }
+            #expect(run.state == .cancelled)
+
+            let text = try activityLog()
+            let short = ActivityLog.short(id)
+            #expect(text.contains("lauf \(short)]  Abbruch angefordert: „Wird abgebrochen“"))
+            #expect(text.contains("Auslöser: Action agents.run.cancel über Terminal"))
+            #expect(text.contains("lauf \(short)]  Zustand wartet auf dich → abgebrochen") || text.contains("lauf \(short)]  Zustand läuft → abgebrochen"))
+            #expect(h.app.document(UUID(uuidString: doc)!) != nil)
+        }
+
         @Test func aDeniedQuestionFailsTheStep() async throws {
             prepare()
             defer { finish() }

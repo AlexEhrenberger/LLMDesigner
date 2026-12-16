@@ -595,7 +595,9 @@ final class AppModel {
     /// AgentSteps' dashboard is shown in the main area.
     var agentStepsOpen = false
     /// Every model at work for the app, as agents to watch, pause and stop (start page, AgentSteps).
-    let aiActivity = AIActivity()
+    let aiActivity = AIActivity(log: ActivityLog(root: AppLibrary.current.url))
+    /// The agents' activity log of the library (`AgentSteps/Protokolle/Aktivitaet/`).
+    var activityLog: ActivityLog? { aiActivity.log }
     /// Documents a model works on now, with how many agents do. An empty one stays when the person leaves it
     /// (`closeDocument`), so what the agent writes doesn't go into a document that is gone.
     @ObservationIgnored var aiDocumentHolds: [WriterDocument.ID: Int] = [:]
@@ -929,6 +931,7 @@ final class AppModel {
     var client: LLMClient? {
         guard var client = try? LLMClient(provider: provider, endpoint: endpoint, apiKey: apiKey) else { return nil }
         client.activity = aiActivity
+        aiActivity.log?.addSecret(apiKey)
         return client
     }
     var hostDescription: String { client?.hostDescription ?? endpoint }

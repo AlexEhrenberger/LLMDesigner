@@ -147,6 +147,9 @@ final class RecordLibrary<Record: StoredRecord> {
     @ObservationIgnored private let writer: DispatchQueue
     /// Called after every change (the studio's resolver takes it over).
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Called with the record before and after a change through `add`, `restore` or `update` (AgentSteps writes its
+    /// runs' lines into the activity log from here, so no place that changes a run is left out).
+    @ObservationIgnored var onRecordChange: ((_ old: Record?, _ new: Record) -> Void)?
 
     init(store: RecordStore<Record>) {
         self.store = store
@@ -170,18 +173,21 @@ final class RecordLibrary<Record: StoredRecord> {
         loadIfNeeded()
         records.insert(record, at: min(index, records.count))
         changed(record.id)
+        onRecordChange?(nil, record)
         return record
     }
 
     /// Puts a record back (undo of a delete) or replaces it.
     func restore(_ record: Record) {
         loadIfNeeded()
+        let old = records.first { $0.id == record.id }
         if let index = records.firstIndex(where: { $0.id == record.id }) {
             records[index] = record
         } else {
             records.insert(record, at: 0)
         }
         changed(record.id)
+        onRecordChange?(old, record)
     }
 
     /// The one way to change a record. `touch` false keeps its date (progress of a running job).
@@ -191,8 +197,10 @@ final class RecordLibrary<Record: StoredRecord> {
         change(&record)
         guard record != records[index] else { return }
         if touch { record.updatedAt = Date() }
+        let old = records[index]
         records[index] = record
         changed(id)
+        onRecordChange?(old, record)
     }
 
     /// A change the person can take back with ⌘Z.

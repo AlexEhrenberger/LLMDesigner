@@ -323,7 +323,9 @@ struct LLMClient: Sendable {
         }
 
         let activity = activity
-        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: true)
+        activity?.log?.addSecret(apiKey)
+        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: true,
+                                 messages: messages.count, characters: messages.reduce(0) { $0 + $1.content.count }, tools: tools?.count ?? 0)
         return AsyncThrowingStream { continuation in
             // Created here, the task inherits the caller's job (`AIJobHandle.current`).
             let task = Task {
@@ -364,12 +366,20 @@ struct LLMClient: Sendable {
                     var reportedModel = false
                     // Tool calls arrive in pieces: the name first, then the arguments in fragments.
                     var pendingCalls: [Int: (id: String?, name: String, arguments: String)] = [:]
+                    // For the activity log: why the model stopped, and pieces of the stream that could not be read.
+                    var finishReason: String?
+                    var unreadable = 0
+                    var firstUnreadable: String?
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                         if payload == "[DONE]" { break }
                         guard let data = payload.data(using: .utf8),
-                              let chunk = try? decoder.decode(StreamChunk.self, from: data) else { continue }
+                              let chunk = try? decoder.decode(StreamChunk.self, from: data) else {
+                            unreadable += 1
+                            if firstUnreadable == nil { firstUnreadable = String(payload.prefix(300)) }
+                            continue
+                        }
 
                         if let error = chunk.error { throw LLMError.server(error.message) }
                         if !reportedModel, let answering = chunk.model {
@@ -377,6 +387,7 @@ struct LLMClient: Sendable {
                             continuation.yield(.model(answering))
                         }
                         for choice in chunk.choices ?? [] {
+                            if let reason = choice.finishReason { finishReason = reason }
                             if let reasoning = choice.delta?.reasoningContent ?? choice.delta?.reasoning, !reasoning.isEmpty {
                                 continuation.yield(.reasoning(reasoning))
                                 ticket?.received(reasoning)
@@ -403,6 +414,17 @@ struct LLMClient: Sendable {
                             ToolCall(id: call.id ?? "call_\(index)", function: .init(name: call.name, arguments: call.arguments))
                         }
                         continuation.yield(.toolCalls(calls))
+                    }
+                    if let log = activity?.log {
+                        let context = ActivityLog.Context(agent: ticket?.agent, job: ticket?.jobID)
+                        if let finishReason, !["stop", "tool_calls", "function_call"].contains(finishReason) {
+                            log.warning("anfrage", "Antwort endete mit finish_reason „\(finishReason)“" + (finishReason == "length" ? ": abgeschnitten, Kontext oder Tokenlimit voll" : ""), context, details: [info.logLine])
+                        } else if finishReason == nil {
+                            log.warning("anfrage", "Antwort endete ohne finish_reason: der Server hat den Stream womöglich vorzeitig beendet", context, details: [info.logLine])
+                        }
+                        if unreadable > 0 {
+                            log.warning("anfrage", "\(unreadable) Teile des Streams waren nicht lesbar und wurden übergangen", context, details: [info.logLine, "Erster: " + (firstUnreadable ?? "")])
+                        }
                     }
                     continuation.finish()
                     if let inFlight { ticket?.handle.leave(inFlight) }
@@ -460,7 +482,9 @@ struct LLMClient: Sendable {
         }
         let request = makeRequest("v1/chat/completions", method: "POST", body: requestBody, timeout: 300)
         let provider = provider
-        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: false)
+        activity?.log?.addSecret(apiKey)
+        let info = AIRequestInfo(purpose: purpose, model: model, provider: provider, streaming: false,
+                                 messages: messages.count, characters: messages.reduce(0) { $0 + $1.content.count })
         return try await AIRequestRunner.perform(activity, info) {
             let (data, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

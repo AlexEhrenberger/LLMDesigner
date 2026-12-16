@@ -99,6 +99,8 @@ struct SettingsView: View {
 
             ActionSettings()
 
+            ActivityLogSettings()
+
             Section {
                 Picker("Papierformat", selection: $app.pdfPaperSize) {
                     ForEach(PaperSize.allCases) { size in
@@ -256,6 +258,77 @@ struct SettingsView: View {
 
 
 /// Where Draw Things listens; pictures in Writer Studio are made there.
+/// The agents' activity log: how big it is, where it lies, and deleting it.
+private struct ActivityLogSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var summary: ActivityLog.Summary?
+    @State private var confirmsDelete = false
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Umfang") {
+                HStack(spacing: 8) {
+                    Text(summaryText)
+                        .foregroundStyle(Theme.textSecondary)
+                    Button("Im Finder zeigen") { reveal() }
+                        .disabled(app.activityLog == nil)
+                    Button("Löschen …", role: .destructive) { confirmsDelete = true }
+                        .disabled((summary?.files ?? 0) == 0)
+                }
+            }
+            if let problem {
+                Text(problem)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.danger)
+            }
+        } header: {
+            Text("Aktivitätsprotokoll der Agenten")
+        } footer: {
+            Text("Jeder Agent schreibt hier ausführlich mit, was er tut: Läufe, Schritte, Runden des Modells, Werkzeugaufrufe, Fehler mit allen Einzelheiten und wer einen Abbruch ausgelöst hat. Eine Textdatei pro Tag in „\(ActivityLog.folderPath)“ der Bibliothek, nicht in Git; nach \(ActivityLog.keptDays) Tagen fällt ein Tag von selbst weg. Sie kann Auszüge aus Antworten und Parametern enthalten, aber nie API-Schlüssel.")
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .onAppear(perform: refresh)
+        .confirmationDialog("Aktivitätsprotokoll löschen?", isPresented: $confirmsDelete) {
+            Button("Endgültig löschen", role: .destructive) { delete() }
+        } message: {
+            Text("\(summaryText) werden endgültig gelöscht, nicht in den Papierkorb gelegt. Die Läufe in AgentSteps behalten ihr eigenes, kurzes Protokoll.")
+        }
+    }
+
+    private var summaryText: String {
+        guard let summary else { return "…" }
+        guard summary.files > 0 else { return "leer" }
+        let size = ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file)
+        return summary.files == 1 ? "1 Tag, \(size)" : "\(summary.files) Tage, \(size)"
+    }
+
+    private func refresh() {
+        summary = app.activityLog?.summary()
+    }
+
+    private func reveal() {
+        guard let log = app.activityLog else { return }
+        log.flush()
+        let target = log.files.last ?? log.folder
+        if FileManager.default.fileExists(atPath: target.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([target])
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([log.folder.deletingLastPathComponent()])
+        }
+    }
+
+    private func delete() {
+        do {
+            try app.activityLog?.deleteAll()
+            problem = nil
+        } catch {
+            problem = "Nicht gelöscht: \(error.localizedDescription)"
+        }
+        refresh()
+    }
+}
+
 private struct DrawThingsSettings: View {
     let center: ImageGenerationCenter
     @State private var address = ""

@@ -34,6 +34,7 @@ Name.llmdlibrary/
 └── AgentSteps/
     ├── Aufgaben/<id>.json     die Definition (in Git)
     └── Protokolle/<id>.json   ein Lauf mit Schritten und Protokoll (nicht in Git)
+        └── Aktivitaet/<JJJJ-MM-TT>.log   Aktivitätsprotokoll aller Agenten, Text (nicht in Git)
 ```
 
 ```json
@@ -148,5 +149,6 @@ Ohne Git läuft eine Aufgabe ohne Branch; Zurücknehmen geht dann nicht.
 
 | Startseite ohne Chatfeld; geteiltes Terminal (Agenten oben, Auftragszeile unten) auf der Startseite und groß im Power-Zugriff; Aufträge starten sofort; Agenten nummeriert, auch im Protokoll, das alle KI-Agenten zeigt | fertig, getestet (`OrchestratorTests`) | 04.12.2026 |
 | Orchestrator: Ziel, Kriterien, Runden; denkt, schlägt Kriterien vor (gelten erst mit Ja der Person), schickt Agenten in Wellen (CometAPI parallel, höchstens 3), prüft, bessert nach, hält nach der letzten Runde an; oranges Maskottchen, Karte im Power-Zugriff; `agents.orchestrator.create` | fertig, mit `FakeLLMServer` getestet (`OrchestratorTests`); nicht mit einem echten Modell geprobt | 04.12.2026 |
+| Aktivitätsprotokoll (`ActivityLog`): eine Textdatei pro Tag mit allen Agenten, vollen Fehlern (Typ, HTTP-Status, URLError, darunter liegende Fehler), Runden der KI-Schritte (Tokens, Dauer, Aufrufe, Antworten ohne Werkzeug, Wiederholungen, aufgebrauchte Runden), finish_reason, Rückfragen und dem Auslöser jedes Stopps; Löschen in den Einstellungen | fertig, getestet (`ActivityLogTests`, zwei Läufe in `AgentActionTests`) | 16.12.2026 |
 
 **Offen:** Probe des Orchestrators mit Qwen 3.5 9B und 27B; Klicktest der Oberfläche in der laufenden App; Probe über LM Studio (Kapitsa ist geprobt); Chat-Läufe mit Werkzeugen als Lauf im Dashboard (E1.2 für Chat und MCP); eine Modell-Warteschlange für alle Modellaufrufe (E1.1); Frage als Karte im auslösenden Chat.

@@ -31,7 +31,7 @@ extension AppModel {
             console.cancelOffer = nil
             console.add(.order, text)
             if AgentConsole.confirms(text) {
-                cancelAgentRun(runID)
+                cancelAgentRun(runID, reason: "Bestätigung „\(text)“ im Agenten-Terminal")
                 console.add(.info, "■ Abgebrochen. Was fertig ist, bleibt.")
             } else {
                 console.add(.info, "Nicht abgebrochen.")
@@ -93,8 +93,10 @@ extension AppModel {
                 console.add(.reply, reply.text)
             }
         } catch is CancellationError {
+            agents.activityLog?.abort("terminal", "Planung des Auftrags abgebrochen (CancellationError)", details: ["Auftrag: " + ActivityLog.excerpt(text, limit: 400)])
             console.add(.info, "Abgebrochen.")
         } catch {
+            agents.activityLog?.error("planer", "Planung des Auftrags fehlgeschlagen", details: ActivityLog.describe(error) + ["Auftrag: " + ActivityLog.excerpt(text, limit: 400)])
             console.add(.error, error.localizedDescription)
         }
     }

@@ -153,7 +153,7 @@ struct AIJobControls: View {
                     .disabled(!job.canPause)
                     .help(job.canPause ? "Hält vor der nächsten Anfrage an das Modell an." : "Eine einzelne Antwort, die gerade erscheint, lässt sich nur stoppen.")
             }
-            Button(role: .destructive) { app.stopAIJob(job.id) } label: { Label("Stoppen", systemImage: "trash") }
+            Button(role: .destructive) { app.stopAIJob(job.id, reason: "Stoppen in der Agentenliste") } label: { Label("Stoppen", systemImage: "trash") }
             if job.canOpen {
                 Button { app.openAIJob(job.id) } label: { Label("Öffnen", systemImage: "arrow.up.forward.square") }
             }

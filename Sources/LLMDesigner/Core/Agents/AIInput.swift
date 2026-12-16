@@ -187,7 +187,7 @@ struct BusyAgentsGuard: AIGuard {
             return .wait(AIStartCondition(ended: Set(still.map(\.id)), inLine: true))
         case .stop:
             let ids = still.map(\.id)
-            for id in ids { activity.stop(id) }
+            for id in ids { activity.stop(id, reason: "Rückfrage „Agenten arbeiten“ beim neuen Auftrag „\(input.title)“: Stoppen gewählt") }
             // A stopped chat answer clears its chat's state when its task ends; the new one must not start before.
             await activity.settle(ids)
             return .pass

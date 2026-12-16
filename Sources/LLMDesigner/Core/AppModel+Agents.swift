@@ -15,6 +15,12 @@ extension AppModel {
     // MARK: Lifecycle
 
     func startAgents() {
+        agents.activityLog = aiActivity.log
+        aiActivity.willStop = { [weak self] job, reason in
+            if let run = job.agentRunID { self?.agents.noteStop(run, reason) }
+        }
+        aiActivity.log?.addSecret(apiKey)
+        aiActivity.log?.info("app", "Bibliothek geöffnet: \(AppLibrary.current.name) · Quelle \(provider.label) · \(endpoint)")
         agents.loadIfNeeded()
         agents.recoverAfterLaunch()
         agents.isHalted = settings.bool(forKey: Self.haltedKey)
@@ -42,6 +48,8 @@ extension AppModel {
 
     /// Before the library closes: a working run stops and stands on "unterbrochen".
     func stopAgents() async {
+        aiActivity.log?.info("app", "Bibliothek wird geschlossen" + (agents.activeRunID == nil ? "" : ": der laufende Lauf wird unterbrochen"))
+        if let id = agents.activeRunID { agents.noteStop(id, "Die Bibliothek wird geschlossen (Wechsel der Bibliothek oder Ende der App)") }
         agents.isClosing = true
         agents.scheduler?.cancel()
         agents.cancelSleep()
@@ -62,6 +70,7 @@ extension AppModel {
         agents.recoverAfterLaunch()
         agents.awake.release()
         agents.saveAll()
+        aiActivity.log?.flush()
     }
 
     /// A chat answering (in any window) or the planning chat thinking: the person has the model, the run waits.
@@ -130,7 +139,7 @@ extension AppModel {
         // The run is an agent like every model at work: the start page's terminal pauses and stops it the way
         // AgentSteps does.
         agents.runner = aiTask(next.title, symbol: orchestrator ? AgentTask.orchestratorSymbol : AgentTask.symbol,
-                               stop: { [weak self] in self?.cancelAgentRun(next.id) },
+                               stop: { [weak self] in self?.cancelAgentRun(next.id, reason: "Agent gestoppt") },
                                pause: { [weak self] paused in if paused { self?.pauseAgentRun(next.id) } else { self?.resumeAgentRun(next.id) } },
                                open: { [weak self] in self?.openAgentSteps(.run(next.id)) }, agentRun: next.id,
                                number: number, orchestrator: orchestrator) { [weak self] in
@@ -187,6 +196,9 @@ extension AppModel {
 
         var failure: String?
         var cancelled = false
+        let log = agents.activityLog
+        let context = first.logContext
+        log?.info("lauf", (resuming ? "Geht weiter: " : "Beginnt: ") + "„\(first.title)“", context, details: Self.logPlan(first))
         do {
             guard let registry = actionRegistry else { throw AgentError.busy("Die Actions der App sind noch nicht bereit.") }
             // Only the interface answers an agent's questions: they go to the run's inbox, never to a dialog.
@@ -219,8 +231,16 @@ extension AppModel {
             }
         } catch is CancellationError {
             cancelled = true
+            log?.abort("lauf", "Arbeit abgebrochen (CancellationError)", context, details: [
+                "Auslöser: \(agents.stopRequests[id] ?? "kein Stopp angefordert")",
+                "Task abgebrochen: \(Task.isCancelled ? "ja" : "nein") · Bibliothek schließt: \(agents.isClosing ? "ja" : "nein")",
+            ])
         } catch {
             if Task.isCancelled { cancelled = true } else { failure = error.localizedDescription }
+            var details = ActivityLog.describe(error)
+            details.append("Auslöser: \(agents.stopRequests[id] ?? "kein Stopp angefordert")")
+            if let index = agents.run(id)?.currentStepIndex { details.append("Bei Schritt \(index + 1)") }
+            log?.write(cancelled ? .abort : .error, "lauf", cancelled ? "Arbeit abgebrochen, der Task war beendet" : "Arbeit endet mit Fehler", context, details: details)
         }
 
         // Whatever happened, the branch comes back. In a task of its own: this one may be cancelled.
@@ -254,6 +274,24 @@ extension AppModel {
         }
         agents.yielding.remove(id)
         agents.runs.saveNow(id)
+    }
+
+    /// The plan and options of a run as the activity log shows them at its start.
+    static func logPlan(_ run: AgentRun) -> [String] {
+        var lines: [String] = []
+        if let course = run.orchestration {
+            lines.append("Orchestrator: höchstens \(course.maxRounds) Runden, \(course.criteria.count) Kriterien")
+        }
+        for (index, step) in run.plan.enumerated() {
+            let what: String
+            switch step.kind {
+            case .agent: what = "KI-Schritt, \(step.rounds) Runden, Werkzeuge: " + (step.tools ?? []).joined(separator: ", ")
+            case .action: what = "Action \(step.action ?? "–")"
+            }
+            lines.append("\(index + 1). \(step.title) [\(what); bei Fehler \(step.onError.rawValue)]")
+        }
+        lines.append("Freigabe \(run.options.approval.rawValue) · Branch \(run.options.usesBranch ? "ja" : "nein") · Herkunft \(run.origin.rawValue) · Anlass \(run.trigger.rawValue)")
+        return lines
     }
 
     /// Waits while the run is paused, all agents are halted, or the person has the model (`beforeModel`).
@@ -326,6 +364,9 @@ extension AppModel {
             }
             return .done(summary, AgentPlaceholders.smallValues(of: result))
         } catch {
+            var details = ActivityLog.describe(error)
+            details.append("Parameter: " + ActivityLog.excerpt(args.jsonLine(), limit: 800))
+            agents.activityLog?.write(Task.isCancelled ? .abort : .error, "action", "\(actionID) fehlgeschlagen", ActivityLog.Context(agent: run.agentLabel, run: id, step: index + 1), details: details)
             let message = (error as? RPCError)?.message ?? error.localizedDescription
             agents.runs.update(id, touch: false) { run in
                 run.steps[index].calls.append(AgentCall(action: actionID, target: Self.agentTarget(args), ok: false, error: message))
@@ -391,38 +432,75 @@ extension AppModel {
         var seen: [String: Int] = [:]
         var lastCreated: String?
         var lastContent = ""
+        let log = agents.activityLog
+        let context = ActivityLog.Context(agent: run.agentLabel, run: id, step: index + 1)
+        log?.info("ki-schritt", "„\(definition.title)“ beginnt", context, details: [
+            "Modell \(model.id) (\(client.provider.label)) · Kontext \(model.workingContextLength.map(String.init) ?? "unbekannt") · Budget \(budget) Zeichen · Ergebnis höchstens \(resultLimit) Zeichen",
+            "Höchstens \(definition.rounds) Runden · Nachdenken \(definition.thinking == true ? "an" : "aus") · Werkzeuge: " + definitions.map(\.function.name).joined(separator: ", "),
+        ])
 
         for round in 1...definition.rounds {
             try await agentCheckpoint(id, beforeModel: true)
             agents.runs.update(id, touch: false) { $0.steps[index].rounds = round }
             agents.live[id] = "Runde \(round): denkt nach …"
+            let before = messages.count
             Self.trimAgentHistory(&messages, budget: budget)
+            if messages.count < before {
+                log?.warning("ki-schritt", "Runde \(round): Verlauf gekürzt, \(before - messages.count) Nachrichten fallen weg (Budget \(budget) Zeichen)", context)
+            }
+            let started = Date()
+            let historyCharacters = messages.reduce(0) { $0 + $1.content.count }
             let stream = client.streamChat(model: model.id, messages: messages, temperature: 0.2, tools: definitions, thinking: definition.thinking == true)
             let outcome = await StreamRound.read(stream, interval: .milliseconds(400)) { [weak self] snapshot in
                 let parts = ThinkingSplitter.split(snapshot.raw)
                 let text = parts.content.isEmpty ? (snapshot.reasoning.isEmpty ? parts.reasoning : snapshot.reasoning) : parts.content
                 self?.agents.live[id] = "Runde \(round): " + AgentWords.excerpt(String(text.suffix(400)), limit: 160)
             }
+            let seconds = String(format: "%.1f s", Date().timeIntervalSince(started))
+            let roundLine = "\(messages.count) Nachrichten, \(historyCharacters) Zeichen gesendet · \(seconds)"
+                + (outcome.round.promptTokens.map { " · Prompt \($0) Tokens" } ?? "")
+                + (outcome.round.completionTokens.map { " · Antwort \($0) Tokens" } ?? "")
+            if let error = outcome.error {
+                var details = ActivityLog.describe(error)
+                details.append(roundLine)
+                if !outcome.round.raw.isEmpty { details.append("Bis dahin geschrieben: " + ActivityLog.excerpt(outcome.round.raw, limit: 800)) }
+                log?.write(Task.isCancelled || AIRequestTicket.isStop(error) ? .abort : .error, "ki-schritt", "Runde \(round)/\(definition.rounds): Modellantwort brach ab", context, details: details)
+            }
             try Task.checkCancellation()
             if let error = outcome.error { throw error }
             var content = ThinkingSplitter.split(outcome.round.raw).content
             var calls = outcome.round.toolCalls
-            if calls.isEmpty { calls = AgentCallParser.calls(in: content) }
-            if let leaked = WebTools.leakedCallStart(in: content) { content = String(content[..<leaked]) }
+            if calls.isEmpty {
+                calls = AgentCallParser.calls(in: content)
+                if !calls.isEmpty { log?.warning("ki-schritt", "Runde \(round): Werkzeugaufruf aus dem Antworttext gelesen (der Server lieferte keinen tool_call)", context) }
+            }
+            if let leaked = WebTools.leakedCallStart(in: content) {
+                log?.warning("ki-schritt", "Runde \(round): Antwort enthielt einen angefangenen Werkzeugaufruf im Text; abgeschnitten", context,
+                             details: [ActivityLog.excerpt(String(content[leaked...]), limit: 400)])
+                content = String(content[..<leaked])
+            }
             content = content.trimmingCharacters(in: .whitespacesAndNewlines)
             if !content.isEmpty {
                 agents.log(id, .model, AgentWords.excerpt(content, limit: 220))
                 lastContent = content
             }
+            log?.info("ki-schritt", "Runde \(round)/\(definition.rounds): \(calls.isEmpty ? "kein Werkzeugaufruf" : calls.map(\.function.name).joined(separator: ", "))", context, details: [
+                roundLine + " · \(content.count) Zeichen Text" + (outcome.round.reasoning.isEmpty ? "" : " · \(outcome.round.reasoning.count) Zeichen Nachdenken")
+                    + (outcome.round.model.map { $0 == model.id ? "" : " · geantwortet hat \($0)" } ?? ""),
+            ])
 
             guard !calls.isEmpty else {
                 // A small model often answers in prose when it thinks it is done; once it is reminded of the tools.
                 if !nudged, round < definition.rounds {
+                    log?.warning("ki-schritt", "Runde \(round): Antwort ohne Werkzeugaufruf; der Agent wird einmal an die Werkzeuge erinnert", context,
+                                 details: [content.isEmpty ? "Leere Antwort" + (outcome.round.reasoning.isEmpty ? "" : ", nur Nachdenken: " + ActivityLog.excerpt(outcome.round.reasoning, limit: 600)) : ActivityLog.excerpt(content)])
                     nudged = true
                     messages.append(ChatPayloadMessage(role: "assistant", content: content))
                     messages.append(ChatPayloadMessage(role: "user", content: "Rufe jetzt ein Werkzeug auf. Ist der Schritt schon erledigt, rufe \(AgentToolbox.finishName) mit dem Ergebnis auf."))
                     continue
                 }
+                log?.warning("ki-schritt", "Schritt endet ohne \(AgentToolbox.finishName): wieder kein Werkzeugaufruf in Runde \(round)", context,
+                             details: [content.isEmpty ? "Leere Antwort – der Schritt gilt trotzdem als erledigt" : ActivityLog.excerpt(content)])
                 return .done(content.isEmpty ? "Ohne Bericht beendet." : content, lastCreated.map { ["id": .string($0)] })
             }
 
@@ -434,7 +512,12 @@ extension AppModel {
                     let text = Self.agentHandOver(result: given, notes: lastContent)
                     var output: [String: JSONValue] = ["satz": .string(text)]
                     if let lastCreated { output["id"] = .string(lastCreated) }
-                    return args["erfolg"]?.boolValue == false ? .failed(text) : .done(text, output)
+                    if args["erfolg"]?.boolValue == false {
+                        log?.error("ki-schritt", "Der Agent meldet den Schritt als nicht geschafft (\(AgentToolbox.finishName) mit erfolg=false)", context, details: [ActivityLog.excerpt(text, limit: 1_200)])
+                        return .failed(text)
+                    }
+                    log?.info("ki-schritt", "Fertig in Runde \(round): \(ActivityLog.excerpt(given, limit: 300))", context)
+                    return .done(text, output)
                 }
                 guard number < AgentToolbox.maxCallsPerRound else {
                     messages.append(ChatPayloadMessage(role: "tool", content: "Übersprungen: Rufe höchstens \(AgentToolbox.maxCallsPerRound) Werkzeuge auf einmal auf.", toolCallID: call.id))
@@ -443,6 +526,8 @@ extension AppModel {
                 let signature = call.function.name + call.function.arguments
                 seen[signature, default: 0] += 1
                 if seen[signature, default: 0] >= 3 {
+                    log?.error("ki-schritt", "Abbruch des Schritts: derselbe Aufruf zum dritten Mal (\(call.function.name))", context,
+                               details: ["Parameter: " + ActivityLog.excerpt(call.function.arguments, limit: 800)])
                     return .failed("Der Agent hat denselben Aufruf dreimal wiederholt (\(call.function.name)).")
                 }
                 let (text, created) = try await agentExecute(call, toolbox: toolbox, id: id, index: index, registry: registry, state: state, limit: resultLimit)
@@ -450,6 +535,11 @@ extension AppModel {
                 messages.append(ChatPayloadMessage(role: "tool", content: text, toolCallID: call.id))
             }
         }
+        let made = agents.run(id).flatMap { $0.steps.indices.contains(index) ? $0.steps[index].calls : nil } ?? []
+        log?.error("ki-schritt", "Runden aufgebraucht: nach \(definition.rounds) Runden kein \(AgentToolbox.finishName)", context, details: [
+            "Aufrufe: " + (made.isEmpty ? "–" : made.map { $0.action + ($0.ok ? "" : " ✗") }.joined(separator: ", ")),
+            "Letzter Text: " + (lastContent.isEmpty ? "–" : ActivityLog.excerpt(lastContent)),
+        ])
         return .failed("Nach \(definition.rounds) Runden war der Schritt nicht fertig.")
     }
 
@@ -492,10 +582,14 @@ extension AppModel {
         guard let action = toolbox.action(forTool: name) else {
             let names = toolbox.definitions.map(\.function.name).joined(separator: ", ")
             agents.log(id, .error, "Unbekanntes Werkzeug „\(name)“")
+            agents.activityLog?.warning("werkzeug", "Unbekanntes Werkzeug „\(name)“", ActivityLog.Context(agent: agents.run(id)?.agentLabel, run: id, step: index + 1),
+                                        details: ["Parameter: " + ActivityLog.excerpt(call.function.arguments, limit: 600), "Verfügbar: \(names)"])
             return ("Fehler: Das Werkzeug „\(name)“ gibt es nicht. Verfügbar sind: \(names).", nil)
         }
         let trimmed = call.function.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let raw = try? JSONValue.parse(trimmed.isEmpty ? "{}" : trimmed), raw.objectValue != nil else {
+            agents.activityLog?.warning("werkzeug", "\(action.id): Parameter sind kein gültiges JSON-Objekt", ActivityLog.Context(agent: agents.run(id)?.agentLabel, run: id, step: index + 1),
+                                        details: ["Parameter: " + ActivityLog.excerpt(call.function.arguments, limit: 800)])
             return ("Fehler: Die Parameter von \(name) sind kein gültiges JSON-Objekt. Erwartet: \(AgentToolbox.parameterHint(action)).", nil)
         }
         let (args, dropped) = AgentArguments.coerce(raw, schema: action.input)
@@ -514,6 +608,10 @@ extension AppModel {
             if state.hasReadUntrusted { text = ForeignFrame.wrap(text) }
             return ("Ergebnis von \(name)\(note): \(text)", made?.id)
         } catch {
+            var details = ActivityLog.describe(error)
+            details.append("Parameter: " + ActivityLog.excerpt(trimmed, limit: 800))
+            if !dropped.isEmpty { details.append("Ignorierte Parameter: " + dropped.joined(separator: ", ")) }
+            agents.activityLog?.write(Task.isCancelled ? .abort : .error, "werkzeug", "\(action.id) fehlgeschlagen", ActivityLog.Context(agent: agents.run(id)?.agentLabel, run: id, step: index + 1), details: details)
             try Task.checkCancellation()
             let rpc = error as? RPCError
             let message = rpc?.message ?? error.localizedDescription
@@ -810,8 +908,11 @@ extension AppModel {
         }
     }
 
-    func cancelAgentRun(_ id: UUID) {
+    /// `reason` names who asked, for the activity log; a reason noted before (the stop of the run's agent) wins.
+    func cancelAgentRun(_ id: UUID, reason: String = "ohne Angabe") {
         guard let run = agents.run(id), run.state.isActive else { return }
+        agents.noteStop(id, reason)
+        agents.activityLog?.abort("lauf", "Abbruch angefordert: „\(run.title)“ (\(run.state.label))", run.logContext, details: ["Auslöser: \(agents.stopRequests[id] ?? reason)"])
         if agents.activeRunID == id {
             agents.answer(id, allow: false)
             // A question of one of its agents would hold the orchestrator; it counts as a no.
@@ -973,7 +1074,9 @@ extension AppModel {
                 chat.messages.append(.init(role: .assistant, text: reply.text))
                 self.applyAgentChatIntent(reply.intent)
             } catch is CancellationError {
+                self.agents.activityLog?.abort("planer", "Planungschat abgebrochen (CancellationError)")
             } catch {
+                self.agents.activityLog?.error("planer", "Planungschat: Antwort fehlgeschlagen", details: ActivityLog.describe(error))
                 chat.error = error.localizedDescription
             }
         }
@@ -997,6 +1100,11 @@ extension AppModel {
             let texts = history.filter(\.person).map(\.text)
             reply.draft = AgentPlanner.applyWords(reply.draft, personTexts: console ? Array(texts.suffix(1)) : texts)
         }
+        let steps = reply.draft?.steps.count ?? 0
+        var details = ["Antwort: " + ActivityLog.excerpt(reply.text, limit: 400)]
+        if reply.intent == .draft, steps == 0 { details.append("Rohantwort des Modells: " + ActivityLog.excerpt(raw, limit: 1_500)) }
+        agents.activityLog?.write(reply.intent == .draft && steps == 0 ? .warning : .info, "planer",
+                                  "Absicht \(reply.intent.rawValue)" + (reply.intent == .draft ? ", \(steps) Schritte" : "") + " · Modell \(model.id)", details: details)
         return reply
     }
 

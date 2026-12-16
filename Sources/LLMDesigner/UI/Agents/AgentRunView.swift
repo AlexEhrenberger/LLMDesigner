@@ -128,7 +128,7 @@ struct AgentRunView: View {
                     .buttonStyle(.borderedProminent)
             }
             if run.state.isActive {
-                Button(role: .destructive) { app.cancelAgentRun(runID) } label: { Label("Abbrechen", systemImage: "stop.fill") }
+                Button(role: .destructive) { app.cancelAgentRun(runID, reason: "Abbrechen in der Laufansicht") } label: { Label("Abbrechen", systemImage: "stop.fill") }
             }
             if run.state.isOver, run.state != .undone, !run.commits.isEmpty, run.mergeCommit != nil {
                 Button { confirmUndo = true } label: { Label("Zurücknehmen", systemImage: "arrow.uturn.backward") }
@@ -265,7 +265,7 @@ struct AgentQuestionCard: View {
                 Button("Einmal erlauben") { app.agents.answer(runID, allow: true) }
                     .buttonStyle(.borderedProminent)
                 Button("Ablehnen") { app.agents.answer(runID, allow: false) }
-                Button("Lauf abbrechen", role: .destructive) { app.cancelAgentRun(runID) }
+                Button("Lauf abbrechen", role: .destructive) { app.cancelAgentRun(runID, reason: "„Lauf abbrechen“ in der Laufansicht") }
             }
             .controlSize(.small)
         }

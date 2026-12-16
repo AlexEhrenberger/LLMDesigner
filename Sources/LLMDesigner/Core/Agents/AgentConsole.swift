@@ -52,10 +52,21 @@ final class AgentConsole {
     /// An orchestrator proposed criteria; "ja" takes them all, "nein" none.
     var criteriaOffer: UUID?
     @ObservationIgnored var task: Task<Void, Never>?
+    /// Every line of the terminal goes there too: the terminal keeps only its last lines, and only while the library is open.
+    @ObservationIgnored var activityLog: ActivityLog?
 
     static let keptEntries = 200
 
     func add(_ kind: Entry.Kind, _ text: String, target: AgentSelection? = nil) {
+        let tag: String = switch kind {
+        case .order: "auftrag"
+        case .reply: "antwort"
+        case .plan: "plan"
+        case .started: "start"
+        case .info: "info"
+        case .error: "fehler"
+        }
+        activityLog?.write(kind == .error ? .error : .info, "terminal", "\(tag): \(text)")
         entries.append(Entry(kind: kind, text: text, target: target))
         if entries.count > Self.keptEntries { entries.removeFirst(entries.count - Self.keptEntries) }
     }

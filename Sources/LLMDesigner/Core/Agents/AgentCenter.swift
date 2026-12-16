@@ -37,6 +37,12 @@ final class AgentCenter {
     /// Set while the library closes: a cancelled run is then interrupted, not cancelled.
     @ObservationIgnored var isClosing = false
     @ObservationIgnored var onHaltChange: ((Bool) -> Void)?
+    /// Where the runs' lines go in full, with the reasons of stops (`ActivityLog`); set when the agents start.
+    @ObservationIgnored var activityLog: ActivityLog? {
+        didSet { console.activityLog = activityLog }
+    }
+    /// Who asked a run to stop, until the run has ended: the activity log names it at the end of the run.
+    @ObservationIgnored var stopRequests: [UUID: String] = [:]
     @ObservationIgnored private var answers: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var criteriaAnswers: [UUID: CheckedContinuation<[String], Never>] = [:]
     /// Addresses a run may open: from the person's task text and from its own search results.
@@ -58,11 +64,65 @@ final class AgentCenter {
     init(root: URL) {
         tasks = RecordLibrary(store: RecordStore(directory: Self.folder(root, "Aufgaben"), root: "aufgabe"))
         runs = RecordLibrary(store: RecordStore(directory: Self.folder(root, "Protokolle"), root: "lauf"))
+        runs.onRecordChange = { [weak self] old, new in self?.logChange(from: old, to: new) }
+    }
+
+    // MARK: Activity log
+
+    /// Notes who asked a run to stop. The first reason counts: the stop of a run's agent calls `cancelAgentRun`, and
+    /// the agent list's reason says more than "Agent gestoppt".
+    func noteStop(_ id: UUID, _ reason: String) {
+        if stopRequests[id] == nil { stopRequests[id] = reason }
+    }
+
+    /// Writes what a change added to a run's log, and its change of state, into the activity log.
+    private func logChange(from old: AgentRun?, to new: AgentRun) {
+        guard let log = activityLog else { return }
+        let context = new.logContext
+        let oldLines = old?.log ?? []
+        var start = 0
+        if let last = oldLines.last {
+            // The log keeps its last 600 lines: what is new comes after the old last line.
+            start = new.log.lastIndex(of: last).map { $0 + 1 } ?? (new.log.count >= oldLines.count ? oldLines.count : 0)
+        }
+        if start < new.log.count {
+            for line in new.log[start...] {
+                log.write(line.kind == .error ? .error : .info, "lauf/" + line.kind.tag, line.text, context)
+            }
+        }
+        guard old?.state != new.state else { return }
+        let from = old.map { $0.state.label } ?? "neu"
+        let step = new.steps.firstIndex { $0.state == .running || $0.state == .failed }
+            .map { "Schritt \($0 + 1)/\(new.steps.count) „\(new.steps[$0].title)“ (\(new.steps[$0].rounds) Runden, \(new.steps[$0].calls.count) Aufrufe)" }
+        var details = ["„\(new.title)“ · Anlass \(new.trigger.rawValue) · Herkunft \(new.origin.rawValue) · \(new.doneCount)/\(new.steps.count) Schritte erledigt"]
+        if let step { details.append(step) }
+        switch new.state {
+        case .failed:
+            details.append("Fehler: \(new.error ?? "ohne Text")")
+            for (index, item) in new.steps.enumerated() where item.state == .failed {
+                details.append("Schritt \(index + 1) „\(item.title)“: \(item.summary ?? "ohne Bericht")")
+                for call in item.calls where !call.ok {
+                    details.append("  \(call.action)\(call.target.map { " „\($0)“" } ?? "") → \(call.error ?? "Fehler")")
+                }
+            }
+            log.error("lauf", "Zustand \(from) → \(new.state.label)", context, details: details)
+        case .cancelled, .interrupted:
+            details.append("Auslöser: " + (stopRequests[new.id] ?? "kein Stopp angefordert – die Arbeit wurde von außen abgebrochen (Swift-Task beendet)"))
+            if let reason = new.pauseReason { details.append("Pause: \(reason)") }
+            log.abort("lauf", "Zustand \(from) → \(new.state.label)", context, details: details)
+        case .paused, .asking:
+            if let reason = new.pauseReason { details.append("Grund: \(reason)") }
+            if let question = new.question { details.append("Frage: \(question.action) – \(question.summary) (\(question.reason))") }
+            log.info("lauf", "Zustand \(from) → \(new.state.label)", context, details: details)
+        default:
+            log.info("lauf", "Zustand \(from) → \(new.state.label)", context, details: new.state == .finished ? details : [])
+        }
+        if new.state.isOver { stopRequests[new.id] = nil }
     }
 
     static let folderName = "AgentSteps"
     /// The runs' folder, which Git leaves out (see `GitSetup.ignoreFileContent`).
-    static let runsPath = "AgentSteps/Protokolle"
+    nonisolated static let runsPath = "AgentSteps/Protokolle"
 
     private static func folder(_ root: URL, _ name: String) -> URL {
         let url = root.appendingPathComponent(folderName, isDirectory: true).appendingPathComponent(name, isDirectory: true)
@@ -178,6 +238,9 @@ final class AgentCenter {
     /// It stands on "unterbrochen" with everything that was done, and the person may continue it. Old runs go.
     func recoverAfterLaunch() {
         for run in runs.records where [.running, .paused, .asking].contains(run.state) {
+            noteStop(run.id, isClosing
+                ? "Die Bibliothek wird geschlossen"
+                : "Beim Öffnen der Bibliothek gefunden: Die App wurde beendet oder ist abgestürzt, während der Lauf \(run.state.label)")
             runs.update(run.id, touch: false) { run in
                 run.state = .interrupted
                 run.question = nil

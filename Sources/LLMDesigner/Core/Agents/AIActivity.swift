@@ -162,6 +162,8 @@ final class AIJob: Identifiable {
         return number.map { "Agent \($0)" }
     }
 
+    var logContext: ActivityLog.Context { ActivityLog.Context(agent: agentLabel, run: agentRunID, job: id) }
+
     @ObservationIgnored var stopAction: (() -> Void)?
     @ObservationIgnored var pauseAction: ((Bool) -> Void)?
     @ObservationIgnored var openAction: (() -> Void)?
@@ -230,6 +232,20 @@ struct AIRequestInfo: Sendable {
     var model: String
     var provider: LLMProvider
     var streaming: Bool
+    /// How big the request was, for the activity log: messages, their characters, tools offered.
+    var messages = 0
+    var characters = 0
+    var tools = 0
+
+    /// One line about the request for the activity log.
+    var logLine: String {
+        var parts = ["Modell \(model) (\(provider.label))"]
+        if let purpose { parts.append("Zweck „\(purpose)“") }
+        parts.append(streaming ? "gestreamt" : "am Stück")
+        if messages > 0 { parts.append("\(messages) Nachrichten, \(characters) Zeichen") }
+        if tools > 0 { parts.append("\(tools) Werkzeuge") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 // MARK: - Registry (main actor)
@@ -239,6 +255,15 @@ struct AIRequestInfo: Sendable {
 @MainActor
 @Observable
 final class AIActivity {
+    /// Where jobs, stops, the gate's questions and every request that failed are written (`ActivityLog`).
+    nonisolated let log: ActivityLog?
+    /// Called before a job stops, with the reason: AgentSteps notes it for the run the job is.
+    @ObservationIgnored var willStop: ((AIJob, String) -> Void)?
+
+    init(log: ActivityLog? = nil) {
+        self.log = log
+    }
+
     /// Working or paused, the oldest first.
     private(set) var jobs: [AIJob] = []
     /// Ended lately, the newest first.
@@ -288,6 +313,7 @@ final class AIActivity {
         if let number { reservedNumbers.remove(number) }
         adopt(job)
         jobs.append(job)
+        log?.info("job", "Gestartet: „\(title)“", job.logContext)
         let work = Task { @MainActor in
             await AIJobHandle.$current.withValue(job.handle) { await operation() }
         }
@@ -311,6 +337,7 @@ final class AIActivity {
     func pause(_ id: UUID) {
         guard let job = jobs.first(where: { $0.id == id }), job.canPause, !job.isPaused else { return }
         job.isPaused = true
+        log?.info("job", "Pausiert: „\(job.title)“", job.logContext)
         job.handle.pause()
         job.pauseAction?(true)
         jobsChanged()
@@ -319,14 +346,21 @@ final class AIActivity {
     func resume(_ id: UUID) {
         guard let job = jobs.first(where: { $0.id == id }), job.isPaused else { return }
         job.isPaused = false
+        log?.info("job", "Geht weiter: „\(job.title)“", job.logContext)
         job.handle.resume()
         job.pauseAction?(false)
         jobsChanged()
     }
 
-    /// Stops the job and takes it off the list. What it finished stays where it put it.
-    func stop(_ id: UUID) {
+    /// Stops the job and takes it off the list. What it finished stays where it put it. `reason` says who stopped it,
+    /// for the activity log: a stop nobody can explain afterwards is what that log is for.
+    func stop(_ id: UUID, reason: String = "ohne Angabe") {
         guard let job = jobs.first(where: { $0.id == id }) else { return }
+        log?.abort("job", "Gestoppt: „\(job.title)“", job.logContext, details: [
+            "Auslöser: \(reason)",
+            "Lief \(AIJob.clock(job.duration())) · \(job.requests) Anfragen · \(job.activeRequests) gerade offen" + (job.isPaused ? " · war pausiert" : ""),
+        ])
+        willStop?(job, reason)
         // Its work ends a moment later; an order that stopped it waits for that (`settle`).
         if !job.isSingleRequest || job.activeRequests > 0 { settling.insert(id) }
         job.handle.stop()
@@ -364,7 +398,7 @@ final class AIActivity {
         job.model = info.model
         job.provider = info.provider
         if let purpose = info.purpose { job.purpose = purpose }
-        return AIRequestTicket(handle: job.handle, jobID: job.id, activity: self)
+        return AIRequestTicket(handle: job.handle, jobID: job.id, activity: self, info: info, agent: job.agentLabel)
     }
 
     func requestActive(_ jobID: UUID, _ active: Bool) {
@@ -403,6 +437,15 @@ final class AIActivity {
             job.error = error.localizedDescription
         } else {
             job.state = error == nil ? .finished : .stopped
+        }
+        // Single requests log themselves (`AIRequestTicket.end`); background work only when it failed.
+        if !job.isSingleRequest {
+            let summary = "nach \(AIJob.clock(job.duration())), \(job.requests) Anfragen"
+            switch job.state {
+            case .failed: log?.error("job", "Mit Fehler beendet: „\(job.title)“ \(summary)", job.logContext, details: error.map(ActivityLog.describe) ?? [])
+            case .stopped: log?.abort("job", "Abgebrochen: „\(job.title)“ \(summary)", job.logContext, details: error.map(ActivityLog.describe) ?? [])
+            default: log?.info("job", "Beendet: „\(job.title)“ \(summary)", job.logContext)
+            }
         }
         ended.insert(job, at: 0)
         if ended.count > Self.keptEnded { ended.removeLast(ended.count - Self.keptEnded) }
@@ -444,6 +487,8 @@ final class AIActivity {
 
     /// Puts the question to the person and waits for the answer; nil when they cancel.
     func ask(_ question: AIGateQuestion) async -> AIGateChoice? {
+        let names = question.jobIDs.compactMap { id in jobs.first { $0.id == id }.map { "„\($0.title)“" + ($0.agentLabel.map { " (\($0))" } ?? "") } }
+        log?.info("rückfrage", "Neuer Auftrag „\(question.input.title)“, während Agenten arbeiten: Frage an dich", details: ["Arbeiten gerade: " + names.joined(separator: ", ")])
         if self.question == nil { self.question = question } else { questions.append(question) }
         return await question.wait()
     }
@@ -451,6 +496,13 @@ final class AIActivity {
     /// The person's answer to the open question.
     func answer(_ choice: AIGateChoice?) {
         guard let current = question else { return }
+        let word = switch choice {
+        case .pause: "pausieren"
+        case .queue: "einreihen"
+        case .stop: "STOPPEN"
+        case nil: "Auftrag verworfen"
+        }
+        log?.info("rückfrage", "Antwort zu „\(current.input.title)“: \(word)")
         question = questions.isEmpty ? nil : questions.removeFirst()
         current.resolve(choice)
     }
@@ -542,6 +594,7 @@ final class AIActivity {
     private func jobsChanged() {
         if let question, !question.jobIDs.contains(where: { id in busyJobs.contains { $0.id == id } }) {
             // The agents the person was asked about are done (or paused): the order waits for nothing any more.
+            log?.info("rückfrage", "Die Agenten der offenen Frage sind fertig: Die Frage beantwortet sich selbst mit „einreihen“.")
             answer(.queue)
         }
         checkRuns()
@@ -596,17 +649,24 @@ final class AIRequestTicket: @unchecked Sendable {
     let handle: AIJobHandle
     let jobID: UUID
     let activity: AIActivity
+    let info: AIRequestInfo?
+    let agent: String?
+    let startedAt = Date()
     private let lock = NSLock()
     private var active = false
     private var written = 0
     private var tail = ""
     private var flushedAt = Date.distantPast
 
-    init(handle: AIJobHandle, jobID: UUID, activity: AIActivity) {
+    init(handle: AIJobHandle, jobID: UUID, activity: AIActivity, info: AIRequestInfo? = nil, agent: String? = nil) {
         self.handle = handle
         self.jobID = jobID
         self.activity = activity
+        self.info = info
+        self.agent = agent
     }
+
+    var logContext: ActivityLog.Context { ActivityLog.Context(agent: agent, job: jobID) }
 
     /// The request goes to the model now, or has come back.
     func setActive(_ value: Bool) async {
@@ -637,8 +697,26 @@ final class AIRequestTicket: @unchecked Sendable {
     }
 
     func end(_ error: Error?) async {
+        if let error, let log = activity.log {
+            let seconds = String(format: "%.1f s", Date().timeIntervalSince(startedAt))
+            let written: Int = lock.withLock { self.written }
+            var details = ActivityLog.describe(error)
+            details.append((info?.logLine ?? "Anfrage") + " · Dauer \(seconds)" + (written > 0 ? " · \(written) Zeichen kamen an" : ""))
+            if Self.isStop(error) || handle.isStopped {
+                log.abort("anfrage", "Modellanfrage abgebrochen" + (handle.isStopped ? " (Agent gestoppt)" : ""), logContext, details: details)
+            } else {
+                log.error("anfrage", "Modellanfrage fehlgeschlagen", logContext, details: details)
+            }
+        }
         await setActive(false)
         await activity.requestEnded(jobID, error: error)
+    }
+
+    static func isStop(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        if case .stoppedByPerson = error as? LLMError { return true }
+        return false
     }
 }
 

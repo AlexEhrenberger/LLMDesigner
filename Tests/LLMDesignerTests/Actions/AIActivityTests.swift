@@ -191,7 +191,7 @@ struct AIActivityTests {
         }
         try await waitUntil("der Server hat die Anfrage") { server.seenCompletions.count == 1 }
         let job = try working(title)
-        h.app.stopAIJob(job.id)
+        h.app.stopAIJob(job.id, reason: "Test")
         await work.value
 
         #expect(outcome.stopped, "the work's own way to stop runs")

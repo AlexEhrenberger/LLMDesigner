@@ -283,7 +283,7 @@ private struct HomeAgentLine: View {
                 }
                 .disabled(!job.canPause)
             }
-            icon("trash", "Stoppen und aus der Liste nehmen; was fertig ist, bleibt", tint: Theme.danger) { app.stopAIJob(job.id) }
+            icon("trash", "Stoppen und aus der Liste nehmen; was fertig ist, bleibt", tint: Theme.danger) { app.stopAIJob(job.id, reason: "Papierkorb-Knopf in der Agentenliste der Startseite") }
             icon("arrow.up.forward", "In AgentSteps zeigen") { app.showAIJobInAgentSteps(job.id) }
         }
     }

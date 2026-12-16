@@ -31,7 +31,7 @@ struct AgentChatView: View {
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.textSecondary)
                                 Button("Lauf abbrechen", role: .destructive) {
-                                    app.cancelAgentRun(runID)
+                                    app.cancelAgentRun(runID, reason: "„Lauf abbrechen“ im Planungschat von AgentSteps")
                                     chat.cancelOffer = nil
                                 }
                                 .controlSize(.small)

@@ -751,7 +751,7 @@ struct AgentsRunCancelAction: LLMDAction {
     static func run(_ args: AgentRunRefArgs, context: ActionContext) async throws -> AgentRunSummary {
         let run = try context.app.actionAgentRun(args.id)
         guard run.state.isActive else { throw RPCError.invalidTarget("Der Lauf ist schon \(run.state.label).") }
-        context.app.cancelAgentRun(run.id)
+        context.app.cancelAgentRun(run.id, reason: "Action agents.run.cancel über \(context.channel.label) (Lauf \(context.run.id))")
         return AgentRunSummary(context.app.agents.run(run.id) ?? run)
     }
 }

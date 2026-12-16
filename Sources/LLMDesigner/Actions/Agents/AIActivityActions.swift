@@ -170,7 +170,7 @@ struct AgentsActivityStopAction: LLMDAction {
     }
     static func run(_ args: Args, context: ActionContext) async throws -> OKOutput {
         let job = try context.app.actionAIJob(args.id)
-        context.app.stopAIJob(job.id)
+        context.app.stopAIJob(job.id, reason: "Action agents.activity.stop über \(context.channel.label) (Lauf \(context.run.id))")
         return OKOutput(id: job.id.uuidString, message: "„\(job.title)“ gestoppt.")
     }
 }

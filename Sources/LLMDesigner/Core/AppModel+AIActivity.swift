@@ -82,8 +82,9 @@ extension AppModel {
         aiActivity.resume(id)
     }
 
-    func stopAIJob(_ id: UUID) {
-        aiActivity.stop(id)
+    /// `reason` names the button or caller, for the activity log.
+    func stopAIJob(_ id: UUID, reason: String) {
+        aiActivity.stop(id, reason: reason)
     }
 
     /// Shows what the agent works on: its chat, document, research …

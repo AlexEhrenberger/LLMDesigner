@@ -66,7 +66,7 @@ struct AgentConsolePane: View {
                             HStack(spacing: 8) {
                                 Button("Ja, abbrechen") {
                                     console.cancelOffer = nil
-                                    app.cancelAgentRun(runID)
+                                    app.cancelAgentRun(runID, reason: "„Ja, abbrechen“ im Agenten-Terminal")
                                     console.add(.info, "■ Abgebrochen. Was fertig ist, bleibt.")
                                 }
                                 Button("Nein") {

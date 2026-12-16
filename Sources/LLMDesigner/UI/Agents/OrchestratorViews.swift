@@ -309,7 +309,7 @@ struct OrchestratorStatusCard: View {
                         Button("Eine Runde weiter") { app.resumeAgentRun(runID) }
                             .buttonStyle(.borderedProminent)
                             .tint(AgentAvatar.orchestratorColor)
-                        Button("Beenden") { app.cancelAgentRun(runID) }
+                        Button("Beenden") { app.cancelAgentRun(runID, reason: "Beenden beim festgefahrenen Orchestrator") }
                     }
                     .controlSize(.small)
                 }

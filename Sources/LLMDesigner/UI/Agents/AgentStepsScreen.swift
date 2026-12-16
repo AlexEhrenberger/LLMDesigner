@@ -386,7 +386,7 @@ struct AgentRunStatus: View {
                         Button { app.resumeAgentRun(runID) } label: { Label("Fortsetzen", systemImage: "play.fill") }
                     }
                     if run.state.isActive {
-                        Button(role: .destructive) { app.cancelAgentRun(runID) } label: { Label("Abbrechen", systemImage: "stop.fill") }
+                        Button(role: .destructive) { app.cancelAgentRun(runID, reason: "Abbrechen in AgentSteps") } label: { Label("Abbrechen", systemImage: "stop.fill") }
                     }
                     Spacer(minLength: 0)
                     if !compact || !app.agentStepsOpen {
