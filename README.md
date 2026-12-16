@@ -19,7 +19,7 @@ Benötigt nur die Xcode Command Line Tools (Swift 6), kein Xcode.
 scripts/build-app.sh release --open
 ```
 
-Das Skript baut das Swift Package, erzeugt beim ersten Mal das App-Icon und legt `build/LLM Designer.app` an.
+Das Skript baut das Swift Package, erzeugt das App-Icon (den Roboter der Agenten), wenn es fehlt oder seine Zeichnung sich geändert hat, und legt `build/LLM Designer.app` an.
 
 Ab den Command Line Tools 27.2 ist `@State` im Standard-SDK ein Macro, dessen Plugin nur Xcode mitbringt. Ohne Xcode bauen `scripts/build-app.sh` und `scripts/test.sh` dann gegen das neueste mitgelieferte SDK ohne dieses Macro (z. B. 26.5) und melden das. Ein gesetztes `SDKROOT` hat Vorrang.
 

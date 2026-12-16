@@ -99,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             // The search bar's shortcut (⌥ Leertaste unless the library says otherwise).
             QuickBarController.shared.start()
+            // The robot in the Dock moves while agents work.
+            DockIcon.shared.start()
         }
     }
 
