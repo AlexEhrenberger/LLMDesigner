@@ -38,6 +38,8 @@ final class ConversationSession {
     private(set) var notice: String?
     /// The chat the conversation writes into; nil until the first turn of a new chat.
     private(set) var chatID: Chat.ID?
+    /// The chat the first turn starts, with what was chosen in the composer when the conversation began.
+    let newChat: Chat?
     private(set) var isEnding = false
 
     @ObservationIgnored let voice = ConversationVoice()
@@ -71,9 +73,10 @@ final class ConversationSession {
     /// After the microphone is off, a Bluetooth headset needs a moment to switch back from its call profile.
     private static let micSettle: Duration = .milliseconds(300)
 
-    init(app: AppModel, chatID: Chat.ID?) {
+    init(app: AppModel, chatID: Chat.ID?, newChat: Chat? = nil) {
         self.app = app
         self.chatID = chatID
+        self.newChat = newChat
         voice.onStart = { [weak self] in
             guard let self, self.phase == .waiting else { return }
             self.phase = .speaking
@@ -126,6 +129,13 @@ final class ConversationSession {
             listen()
         }
         // While an answer is coming, the switch takes effect afterwards.
+    }
+
+    /// Microphone off and voice silent, because the person dictates or has something else read aloud in another window.
+    func pause() {
+        guard !isEnding else { return }
+        if !isMuted { toggleMute() }
+        interrupt()
     }
 
     /// Stops the answer (writing and speaking) and listens again.
@@ -196,7 +206,18 @@ final class ConversationSession {
         lastActivity = Date()
         lastWords = Date()
         let mode = app.dictationMode
-        Task { await recogniser.start(mode: mode) }
+        // One microphone, and it must not hear another voice of the app: the conversation in the chat and the voice chat
+        // of the agents give way to each other, dictation and reading aloud end.
+        if onTurn == nil {
+            app.speechReader.stop()
+            if let other = app.voiceChat.session, !other.isMuted { other.toggleMute() }
+        } else {
+            app.muteConversation()
+        }
+        Task {
+            if onTurn == nil { await app.stopDictation() }
+            await recogniser.start(mode: mode)
+        }
         watchForEndOfTurn()
     }
 
@@ -316,9 +337,9 @@ final class ConversationSession {
             return
         }
         guard let app else { return }
-        // A shortcut such as ⌘N may have switched chats in the meantime.
-        if let chatID, app.selectedChatID != chatID, app.chat(chatID) != nil { app.selectChat(chatID) }
-        guard let sent = app.sendSpoken(text) else {
+        // Typed in the main window meanwhile: one answer at a time.
+        if let chatID, app.isGenerating(chatID) { return fail("In diesem Chat entsteht gerade eine andere Antwort. Klicke auf die Welle, um danach weiterzusprechen.") }
+        guard let sent = app.sendSpoken(text, in: self) else {
             fail("Die Nachricht konnte nicht gesendet werden. Ist in \(app.provider.label) ein Modell geladen?")
             return
         }

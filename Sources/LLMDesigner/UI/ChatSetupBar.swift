@@ -156,49 +156,6 @@ private struct ContextControl: View {
     }
 }
 
-/// Under the composer on the right: opens one of the applications. Writer Studio starts a new document;
-/// Presenter Studio and Notes follow later.
-struct ApplicationMenu: View {
-    @Environment(AppModel.self) private var app
-    @State private var hovering = false
-
-    var body: some View {
-        Menu {
-            Section("Applikationen") {
-                ForEach(StudioApplication.allCases) { application in
-                    Button { app.openApplication(application) } label: {
-                        Label(application.isAvailable ? application.title : "\(application.title) – bald", systemImage: application.symbol)
-                    }
-                    .disabled(!application.isAvailable)
-                }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 11, weight: .medium))
-                Text("Applikationen")
-                    .font(.system(size: 11.5, weight: .medium))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 7.5, weight: .bold))
-                    .foregroundStyle(Theme.textTertiary)
-            }
-            .foregroundStyle(hovering ? Theme.textPrimary : Theme.textSecondary)
-            .padding(.leading, 11)
-            .padding(.trailing, 11)
-            .frame(height: 26)
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { hovering = $0 }
-        .background(Capsule().fill(Theme.ink.opacity(0.035)))
-        .overlay(Capsule().strokeBorder(Theme.border))
-        .help("Applikation öffnen, in der dir die KI hilft")
-    }
-}
-
 /// A small bar with how much of the context is taken; hovering it shows what takes it.
 private struct ContextMeter: View {
     let usage: ContextUsage

@@ -1,6 +1,70 @@
 import AppKit
 import SwiftUI
 
+/// The window of conversation mode: beside the main window, like the mini chat, so the rest of the app stays usable.
+@MainActor
+enum ConversationWindow {
+    static let id = "conversation"
+    static let minSize = CGSize(width: 300, height: 420)
+    static weak var window: NSWindow?
+    /// From the main window's view; it also works after that window was closed.
+    static var openWindow: OpenWindowAction?
+
+    static func show() {
+        openWindow?(id: id)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    static func close() {
+        window?.close()
+    }
+}
+
+/// What the conversation's window shows. Closing it ends the conversation: the microphone never stays on unseen.
+struct ConversationWindowView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let session = app.conversation {
+                ConversationView(session: session)
+                    .id(ObjectIdentifier(session))
+                ConversationTopBar(session: session)
+            } else {
+                Theme.canvas
+            }
+        }
+        .frame(minWidth: ConversationWindow.minSize.width, maxWidth: .infinity, minHeight: ConversationWindow.minSize.height, maxHeight: .infinity)
+        .background(WindowGlass())
+        .ignoresSafeArea()
+        .background(FloatingWindowConfigurator(floats: app.conversationFloats, onWindow: { ConversationWindow.window = $0 }))
+        .tint(Theme.accent)
+        .onDisappear { app.endConversation() }
+    }
+}
+
+/// The same buttons as in the mini chat: keep in front, and show the chat in the main window.
+private struct ConversationTopBar: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
+    let session: ConversationSession
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Spacer(minLength: 0)
+            FloatToggle(isOn: app.conversationFloats) { app.conversationFloats.toggle() }
+            IconButton(systemName: "macwindow", help: "Chat im Hauptfenster zeigen", size: 13, frameSize: Theme.titleBarControlSize) {
+                if let id = session.chatID { app.selectChat(id) }
+                openWindow(id: "main")
+            }
+            .disabled(session.chatID == nil)
+            .opacity(session.chatID == nil ? 0.4 : 1)
+        }
+        .padding(.trailing, 8)
+        .frame(height: Theme.titleBarHeight)
+    }
+}
+
 /// Conversation mode: a narrow window with the wave in the middle, or the picture of the persona the chat runs with.
 /// Both move with the voice of the answer, not with the microphone. Click on them or space: send now, interrupt, or
 /// switch the microphone back on; esc ends.
@@ -15,7 +79,7 @@ struct ConversationView: View {
                 .padding(.top, Theme.titleBarHeight + 8)
             Spacer(minLength: 12)
             Group {
-                if let persona = app.activePersona {
+                if let persona = app.conversationPersona {
                     PersonaHalo(session: session, persona: persona)
                         .frame(minHeight: 150, maxHeight: 250)
                 } else {
@@ -53,7 +117,7 @@ struct ConversationView: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [app, session] event in
-            guard event.window === MainWindow.window,
+            guard event.window === ConversationWindow.window,
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .function, .numericPad]).isEmpty
             else { return event }
             switch event.keyCode {
@@ -86,7 +150,7 @@ private struct ConversationHeader: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(session.chatID.flatMap(app.chatTitle) ?? app.activePersona.map { "Gespräch mit \($0.displayName)" } ?? "Neues Gespräch")
+            Text(session.chatID.flatMap(app.chatTitle) ?? app.conversationPersona.map { "Gespräch mit \($0.displayName)" } ?? "Neues Gespräch")
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
@@ -102,9 +166,10 @@ private struct ConversationHeader: View {
 
     private var details: String {
         var parts: [String] = []
-        if session.chatID != nil, let persona = app.activePersona { parts.append(persona.displayName) }
-        if let model = app.currentModel?.displayName ?? app.currentModelId { parts.append(model) }
-        let skills = app.activeSkills
+        if session.chatID != nil, let persona = app.conversationPersona { parts.append(persona.displayName) }
+        let modelID = app.conversationChat.flatMap(app.modelId(for:)) ?? app.preferredModelId
+        if let modelID { parts.append(app.models.first { $0.id == modelID }?.displayName ?? modelID) }
+        let skills = app.conversationChat.map { app.conversationPersona == nil ? app.skills(of: $0) : [] } ?? []
         if skills.count == 1 {
             parts.append(skills[0].name)
         } else if skills.count > 1 {
@@ -180,7 +245,7 @@ private struct ConversationStatus: View {
     private var hint: String? {
         switch session.phase {
         case .listening: "Sprich einfach los. Nach einer kurzen Pause antwortet das Modell."
-        case .speaking: "Zum Unterbrechen auf \(app.activePersona == nil ? "die Welle" : "das Bild") klicken oder die Leertaste drücken."
+        case .speaking: "Zum Unterbrechen auf \(app.conversationPersona == nil ? "die Welle" : "das Bild") klicken oder die Leertaste drücken."
         case .paused: "Klicke auf das Mikrofon, um weiterzusprechen."
         case .failed(let message): message
         case .starting, .waiting: nil

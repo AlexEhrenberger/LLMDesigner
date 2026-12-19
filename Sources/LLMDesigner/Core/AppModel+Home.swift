@@ -30,7 +30,7 @@ extension AppModel {
 
     /// Whether the start page is what the main area shows.
     var isHomeShown: Bool {
-        sidebarMode == .chats && homeOpen && selectedChatID == nil && openHomeItem == nil && conversation == nil
+        sidebarMode == .chats && homeOpen && selectedChatID == nil && openHomeItem == nil
     }
 
     /// What the main area shows, as an entry of the list; nil for a chat, the start page, Skills and Personas. The

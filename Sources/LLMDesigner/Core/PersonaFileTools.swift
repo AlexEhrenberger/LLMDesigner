@@ -223,7 +223,7 @@ struct PersonaFileTools: Sendable {
         "was", "wer", "wann", "warum", "the", "and", "for", "with", "from", "that", "this", "what", "who", "when",
     ]
 
-    private static func terms(of query: String) -> [String] {
+    static func terms(of query: String) -> [String] {
         var seen: Set<String> = []
         return query.lowercased()
             .split { !$0.isLetter && !$0.isNumber }

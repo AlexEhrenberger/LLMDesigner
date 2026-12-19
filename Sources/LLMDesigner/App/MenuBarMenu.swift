@@ -54,8 +54,9 @@ struct MenuBarMenu: View {
             openMiniChat()
         }
         Button(app.conversation == nil ? "Gespräch beginnen" : "Gespräch beenden") {
-            // The conversation shrinks the main window, so it must be there first.
-            showMain(delay: 0.3) { app.toggleConversation() }
+            // In its own window, the main window stays as it is.
+            app.toggleConversation()
+            NSApp.activate()
         }
         .disabled(app.conversation == nil && !app.canStartConversation)
         Button("Bildschirmfoto in den Mini-Chat") {

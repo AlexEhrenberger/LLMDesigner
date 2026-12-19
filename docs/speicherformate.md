@@ -127,7 +127,7 @@ Eine Fassung ist ein eigenes Dokument mit `fassungVon: <id>` im Kopf: der ID der
 
 ### Herkunft
 
-Der Kopf eines Dokuments kann `herkunft: fremd` oder `herkunft: intern` tragen. Fehlt das Feld, gilt der Text als eigener; so bleiben alle älteren Dokumente, wie sie sind. Skills haben dasselbe als optionales Feld `provenance`. Chats speichern ihre zugeschalteten Werkzeuggruppen in `actionGroups` und die Freigabestufe in `actionApproval`. In den Einstellungen der Bibliothek liegen `actionApprovalLevels` und `actionExportFolder`. Siehe [Action-Schicht](actions.md).
+Der Kopf eines Dokuments kann `herkunft: fremd` oder `herkunft: intern` tragen. Fehlt das Feld, gilt der Text als eigener; so bleiben alle älteren Dokumente, wie sie sind. Skills haben dasselbe als optionales Feld `provenance`. Chats speichern ihre zugeschalteten Werkzeuggruppen in `actionGroups` und die Freigabestufe in `actionApproval`. Was mit einem Chat verknüpft ist, steht in `links` (Liste aus `kind`: `document`, `presentation`, `note` oder `research`, und `id`); Verweise auf Gelöschtes werden übergangen. Eine Frage mit Grounding trägt `grounding` (`simple`, `extended`, `deep`, `thorough`). Beide Felder fehlen, wenn es nichts zu speichern gibt, ältere Chats bleiben also gültig. In den Einstellungen der Bibliothek liegen `actionApprovalLevels` und `actionExportFolder`. Siehe [Action-Schicht](actions.md).
 
 ## Präsentationen
 

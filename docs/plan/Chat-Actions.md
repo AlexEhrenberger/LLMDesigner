@@ -54,7 +54,7 @@ Legende Art: **L** lesen · **S** schreiben (rückgängig machbar) · **D** dest
 
 | Action | Parameter | Art | Status |
 |---|---|---|---|
-| `chat.send` | `chat`, `text`, `images[]?`, `screenGlance?` → `messageID` | S | ✅ |
+| `chat.send` | `chat`, `text`, `images[]?`, `screenGlance?`, `grounding?` → `messageID` | S | ✅ |
 | `chat.wait` | `message`, `timeout?` → fertige Antwort | L | 🆕 |
 | `chat.ask` | wie `send` + `wait` in einem Aufruf (für Agenten am bequemsten) | S | 🆕 |
 | `chat.status` | `chat` → idle / denkt / schreibt / Werkzeug läuft | L | 🟡 |
@@ -130,6 +130,8 @@ _`screen.glance` ist **D**, weil ein Bildschirmfoto persönliche Inhalte zeigen 
 | `chat.tools.approval` | `chat`, `ask\|allowWrites\|allowAll` (wie viel der Chat ohne Rückfrage darf) | S | 🆕 |
 | `chat.tools.log` | `chat` → ausgeführte Actions mit Ergebnis | L | 🟡 (`ToolStep` ✅) |
 | `chat.tools.undoTurn` | `chat`, `message` → alle Änderungen einer Antwort zurücknehmen | S | 🆕 |
+| `chat.links.list` | `chat` → verknüpfte Inhalte | L | ✅ |
+| `chat.links.add` / `.remove` | `chat`, `doc\|deck\|note\|research` (nur durch die Person) | S | ✅ |
 
 _Das ist der Kern dessen, was du willst: Der lokale Chat bekommt die Minimalsätze der Studios als Tools, sieht jeden Schritt im Verlauf, und eine ganze Antwort lässt sich mit einem Klick rückgängig machen._
 
@@ -181,7 +183,7 @@ _Empfehlung: Gedächtnis-Actions standardmäßig **nicht** über MCP nach außen
 |---|---|---|
 | `chat.speak` | `message` (Antwort vorlesen, Qwen TTS) | ✅ |
 | `chat.speak.stop` | – | ✅ |
-| `chat.conversation.start` / `.stop` | `chat` (Diktat ↔ Sprachausgabe im Wechsel) | ✅ |
+| `chat.conversation.start` / `.stop` | `chat` (Diktat ↔ Sprachausgabe im Wechsel, im eigenen Fenster) | ✅ |
 | `chat.dictation.start` / `.stop` | `chat` (nur sinnvoll mit Mensch am Mikrofon) | ✅ |
 
 ## 14. Mini-Chat & Ansicht

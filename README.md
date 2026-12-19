@@ -165,7 +165,7 @@ SwiftMath liegt als angepasste Kopie in `Vendor/SwiftMath` (Grund und Änderunge
 
 ## Abzweigen & Fragen bearbeiten
 
-- **Abzweigen**: Unter jeder Antwort (Gabel-Symbol) oder per Rechtsklick → „Ab hier in neuem Chat abzweigen“. Der Chat wird bis zu dieser Antwort in einen neuen Chat kopiert, das Original bleibt unverändert. Lesezeichen, Websuche-/Wikipedia-/Denk-Schalter und Modell gehen mit.
+- **Abzweigen**: Unter jeder Antwort (Gabel-Symbol) oder per Rechtsklick → „Ab hier in neuem Chat abzweigen“. Der Chat wird bis zu dieser Antwort in einen neuen Chat kopiert, das Original bleibt unverändert. Lesezeichen, Verknüpfungen, Websuche-/Wikipedia-/Denk-Schalter und Modell gehen mit.
 - **Frage bearbeiten**: Stift unter der eigenen Frage (oder Rechtsklick → „Bearbeiten und abzweigen …“). Die Frage wird direkt in der Blase bearbeitet; angehängte Bilder lassen sich entfernen oder per ⌘V/Hineinziehen ergänzen. ⏎ schickt sie als neuen, abgezweigten Chat ab (alles davor wird übernommen), esc bricht ab.
 - Abgezweigte Chats tragen in der Seitenleiste ein Gabel-Symbol. Eine Trennlinie im Chat zeigt, wo er abzweigt („Abgezweigt von „…“ · Frage bearbeitet“); ein Klick springt an die Stelle im Original.
 
@@ -201,6 +201,31 @@ Nach jeder Antwort schlägt das Modell drei Folgefragen vor; ein Klick stellt di
 - Seiten, die ohne JavaScript leer bleiben oder die App abweisen, liest auf Wunsch [Jina Reader](https://jina.ai/reader/) (`r.jina.ai`, ohne Schlüssel). Jina sieht dabei die Adresse. Abschaltbar unter Einstellungen → Websuche.
 - DuckDuckGo hat keine offizielle API. Bei sehr vielen Anfragen in kurzer Zeit kann es eine Bot-Prüfung zeigen; die App meldet das dann als Fehler im Suchschritt.
 
+## Grounding
+
+Der Knopf **Grounding** rechts unter dem Eingabefeld lässt die App vor der nächsten Antwort nachschlagen; das Modell fasst die Quellen zusammen und belegt die Antwort mit Links. Ein Slider wählt die Tiefe:
+
+| Stufe | Was die App tut |
+|---|---|
+| einfach | nur Wikipedia (bis zu 2 Artikel) |
+| erweitert | Wikipedia und eine Websuche (Trefferausschnitte) |
+| vertieft | Wikipedia, 3 Websuchen, daraus bis zu 4 ausgewählte Quellen ganz gelesen |
+| tiefgehend | Denkmodus, Wikipedia, 4 Websuchen (eine sucht Kritik und Gegenpositionen), bis zu 6 Quellen, dazu eine kritische Diskussion der Ergebnisse |
+
+- Ein Grounding gilt für **eine** Nachricht und schaltet sich nach der Antwort aus. Unter der Frage steht die Stufe, über der Antwort stehen die Schritte und Quellen.
+- Anders als bei Globus und W schlägt die App selbst nach, nicht das Modell mit Werkzeugen. Deshalb geht es auch mit Modellen ohne `tool_use`.
+- Steckt im Chat Privates (z. B. Persona-Dateien, Anhänge), zeigt die App die Suchbegriffe, bevor sie ins Web gehen.
+- Noch tiefer geht nur ein Auftrag an die Rechercherista; das Popup legt ihn mit der Frage aus dem Eingabefeld an.
+
+## Verknüpfen
+
+Der Knopf **Verknüpfen** unter dem Eingabefeld öffnet einen Bibliotheks-Browser mit Dokumenten, Präsentationen, Notes und Recherche-Berichten (nach Art, nach Ordner, mit Suche). Was dort ausgewählt ist, kann dieser Chat lesen und **ohne Rückfrage** bearbeiten; Recherche-Berichte liest er nur.
+
+- Das Verknüpfte steht als Chip im Eingabefeld: Klick öffnet es, ✕ löst die Verknüpfung, auch mitten in einer Antwort sofort.
+- Alles andere in der Bibliothek bleibt für den Chat unerreichbar, solange nicht unter dem Blitz ein Studio eingeschaltet ist; dafür gilt dessen Freigabestufe.
+- ToDos endgültig zu löschen fragt weiterhin nach. Änderungen lassen sich wie alle anderen rückgängig machen.
+- Das Modell muss Werkzeuge nutzen können (`tool_use`).
+
 ## Sprache: Diktat & Vorlesen
 
 - **Diktat** (⌘D oder Mikrofon im Eingabefeld, macOS 26): `SpeechAnalyzer` auf dem Gerät, Systemsprache. Der erkannte Text landet im Eingabefeld, noch unsichere Wörter stehen grau daneben. Senden beendet das Diktat und schickt alles ab. Beim ersten Mal fragt macOS nach dem Mikrofon; weil die App nur ad hoc signiert ist, kann das nach einem Neubau erneut passieren.
@@ -217,8 +242,8 @@ Nach jeder Antwort schlägt das Modell drei Folgefragen vor; ein Klick stellt di
 
 ## Gesprächsmodus
 
-- **Starten**: Der dunkle Knopf mit der Welle links neben dem Senden-Pfeil im Eingabefeld (oder ⇧⌘D) startet das Gespräch. Vorher gewählte Persona oder Skills, Denkmodus und Suche gelten wie beim Tippen. Mit einer Persona zeigt das Fenster ihr Profilbild statt der Welle und spricht mit ihrer Stimme (siehe Personas). Im offenen Chat geht das Gespräch dort weiter, sonst entsteht ein neuer Chat.
-- **Fenster**: Es wird schmal (beim ersten Mal 360 × 560 Punkte, danach in der zuletzt benutzten Größe), oben mittig an der alten Stelle. In der Mitte liegt eine animierte Welle: Sie schlägt aus, wenn das Modell spricht, beim eigenen Sprechen bleibt sie ruhig. Darunter steht, was die Spracherkennung verstanden hat. Beim Beenden bekommt das Fenster seine alte Größe zurück.
+- **Starten**: Der dunkle Knopf mit der Welle links neben dem Senden-Pfeil im Eingabefeld (oder ⇧⌘D) startet das Gespräch. Vorher gewählte Persona oder Skills, Denkmodus und Suche gelten wie beim Tippen. Mit einer Persona zeigt das Fenster ihr Profilbild statt der Welle und spricht mit ihrer Stimme (siehe Personas). Im offenen Chat geht das Gespräch dort weiter, sonst entsteht ein neuer Chat. Während des Gesprächs holt der Knopf das Gesprächsfenster nach vorn.
+- **Fenster**: Das Gespräch hat wie der Mini-Chat ein **eigenes Fenster** neben dem Hauptfenster; dort kann man währenddessen alles andere tun, auch in andere Chats wechseln. Es bleibt auf Wunsch vor allen Fenstern (Stecknadel), und ein Knopf zeigt den Chat im Hauptfenster. Schließen beendet das Gespräch. In der Mitte liegt eine animierte Welle: Sie schlägt aus, wenn das Modell spricht, beim eigenen Sprechen bleibt sie ruhig. Darunter steht, was die Spracherkennung verstanden hat. Wer anderswo diktiert oder sich etwas vorlesen lässt, pausiert das Gespräch; ein Klick auf die Welle setzt es fort.
 - **Ablauf**: Sprechen → nach einer Pause (Standard 1,2 s, einstellbar) geht der Text ab → das Modell antwortet und die App liest die Antwort vor, schon während sie geschrieben wird (satzweise, die Stimme erzeugt den nächsten Abschnitt, während der aktuelle läuft) → danach hört die App wieder zu. Während die Antwort läuft, ist das Mikrofon aus, damit die Stimme sich nicht selbst hört.
 - **Steuerung**: Klick auf die Welle oder Leertaste: beim Zuhören sofort senden, während der Antwort unterbrechen und selbst sprechen. Mikrofon-Knopf: stummschalten. ✕ oder esc: Gespräch beenden.
 - Für Antworten im Gespräch bekommt das Modell einen Zusatz im System-Prompt: kurz, natürlich, ohne Markdown, Listen, Tabellen oder Formeln. Folgefragen und Inhaltsverzeichnis werden währenddessen nicht erzeugt, damit das Modell frei ist; das Inhaltsverzeichnis folgt nach dem Gespräch. Alles Gesagte steht danach ganz normal im Chat.
@@ -226,9 +251,9 @@ Nach jeder Antwort schlägt das Modell drei Folgefragen vor; ein Klick stellt di
 
 ## Writer Studio
 
-Die erste der Applikationen (Menü „Applikationen“ rechts unter dem Eingabefeld; Presenter Studio und Notes folgen). Writer Studio ist eine Textverarbeitung, die als Markdown speichert.
+Die erste der Applikationen (im Neu-Menü und auf der Startseite). Writer Studio ist eine Textverarbeitung, die als Markdown speichert.
 
-- **Öffnen**: „Applikationen → Writer Studio“, das Dokument-Symbol oben in der Seitenleiste oder ⌃⌘N legen ein neues Dokument an. Der Chat löst sich auf, aus dem Eingabefeld wächst ein leuchtender Rahmen zur Seite auf, die Werkzeugleiste fällt Knopf für Knopf herein. ✕ oben rechts oder ein Klick auf einen Chat führt zurück.
+- **Öffnen**: „Neu → Writer Studio“, das Dokument-Symbol oben in der Seitenleiste oder ⌃⌘N legen ein neues Dokument an. Der Chat löst sich auf, aus dem Eingabefeld wächst ein leuchtender Rahmen zur Seite auf, die Werkzeugleiste fällt Knopf für Knopf herein. ✕ oben rechts oder ein Klick auf einen Chat führt zurück.
 - **Seitenleiste**: Dokumente stehen zwischen den Chats (mit Dokument-Symbol), lassen sich in Ordner ziehen, umbenennen und löschen. Der Titel folgt der ersten Zeile, bis man umbenennt. Ein neues Dokument, das leer bleibt, verschwindet wieder.
 - **Seite**: dunkles Blatt oder, über den Schalter oben rechts, weißes Papier (gilt für alle Dokumente). Die Schrift des Dokuments und Schrift und Farbe einzelner Stellen siehe „Schriften, Farben & Sonderzeichen“.
 - **Formatieren** (Werkzeugleiste oder Kürzel): Text, Kapitel, Überschrift 1–3, Code-Block, fett, kursiv, unterstrichen (gespeichert als `<u>…</u>`), durchgestrichen, Code im Text, Aufzählung, nummerierte Liste (mit Ein- und Ausrücken), Zitat, Link, Trennlinie.

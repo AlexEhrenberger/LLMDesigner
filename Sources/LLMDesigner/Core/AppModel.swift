@@ -120,6 +120,7 @@ final class AppModel {
         static let qwenVoice = "qwenVoice"
         static let speechRate = "speechRate"
         static let webReaderFallback = "webReaderFallback"
+        static let conversationFloats = "conversationFloats"
         static let thinkingDefault = "thinkingDefault"
         static let conversationPause = "conversationPause"
         static let memoryDefault = "memoryDefault"
@@ -290,6 +291,12 @@ final class AppModel {
     private var newChatActionGroups: [String] = []
     private var newChatActionApproval: ChatToolApproval?
     private var newChatWikipedia = false
+    /// What the chat that is being started is linked with.
+    var newChatLinks: [ChatLink] = []
+    /// The Grounding chosen in each composer, for the next question only.
+    var draftGroundings: [UUID: GroundingLevel] = [:]
+    /// Where a grounding looks things up; nil: Wikipedia and the web.
+    @ObservationIgnored var groundingLookup: GroundingLookup?
     /// Thinking button in the composer of a chat that doesn't exist yet; starts with the last choice.
     private var newChatThinking: Bool
 
@@ -356,8 +363,12 @@ final class AppModel {
 
     // MARK: Conversation mode (see AppModel+Conversation.swift)
 
-    /// The running conversation; the window then shows only the wave.
+    /// The running conversation; it has a window of its own (`ConversationWindow`).
     var conversation: ConversationSession?
+    /// The conversation's window stays above all others, like the mini chat's.
+    var conversationFloats: Bool {
+        didSet { settings.set(conversationFloats, forKey: Keys.conversationFloats) }
+    }
     /// Seconds of silence after which a spoken turn counts as finished.
     var conversationPause: Double {
         didSet { settings.set(conversationPause, forKey: Keys.conversationPause) }
@@ -836,6 +847,7 @@ final class AppModel {
         speechRate = defaults.object(forKey: Keys.speechRate) as? Double ?? 0.5
         conversationPause = defaults.object(forKey: Keys.conversationPause) as? Double ?? Self.defaultConversationPause
         webReaderFallback = defaults.object(forKey: Keys.webReaderFallback) as? Bool ?? true
+        conversationFloats = defaults.object(forKey: Keys.conversationFloats) as? Bool ?? true
         preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
         newChatThinking = defaults.bool(forKey: Keys.thinkingDefault)
         newChatMemory = defaults.string(forKey: Keys.memoryDefault).map(MemoryLevel.init(stored:)) ?? .off
@@ -1233,6 +1245,8 @@ final class AppModel {
         newChatWikipedia = false
         newChatActionGroups = []
         newChatActionApproval = nil
+        newChatLinks = []
+        draftGroundings[newChatDraftKey] = nil
         newChatThinking = settings.bool(forKey: Keys.thinkingDefault)
         newChatSkillIDs = []
         newChatPersonaID = nil
@@ -1284,6 +1298,7 @@ final class AppModel {
         drafts[id] = nil
         draftImageLists[id] = nil
         draftDocumentLists[id] = nil
+        draftGroundings[id] = nil
         store.delete(id)
         if selectedChatID == id { selectedChatID = nil }
         if miniChat.chatID == id { miniChat.chatID = nil }
@@ -1324,55 +1339,75 @@ final class AppModel {
     func send(text: String, images: [ImageAttachment] = [], documents: [DocumentAttachment] = [], spoken: Bool = false,
               from origin: AIOrigin? = nil) -> Chat.ID? {
         guard let modelId = currentModelId else { return nil }
+        // Read before a new chat changes which composer is meant. Only what the person sends takes it.
+        let grounding = origin == nil ? nil : draftGrounding
+        if origin != nil { draftGrounding = nil }
 
         let chatID: Chat.ID
         if let selectedIndex {
             chatID = chats[selectedIndex].id
         } else {
-            var chat = Chat(title: Self.title(for: text.isEmpty ? documents.first.map { ($0.name as NSString).deletingPathExtension } ?? text : text), modelId: modelId)
-            chat.hasCustomTitle = false
-            if newChatWebSearch { chat.webSearch = true }
-            if newChatWikipedia { chat.wikipediaSearch = true }
-            if !newChatActionGroups.isEmpty { chat.actionGroups = newChatActionGroups }
-            chat.actionApproval = newChatActionApproval
-            newChatActionGroups = []
-            newChatActionApproval = nil
-            if newChatThinking { chat.thinking = true }
-            if let personaID = newChatPersonaID, persona(personaID) != nil {
-                chat.personaID = personaID
-            } else if !newChatSkillIDs.isEmpty {
-                chat.skillIDs = newChatSkillIDs
-            }
-            if let folderID = newChatFolderID, chatFolders.contains(where: { $0.id == folderID }) { chat.folderID = folderID }
-            // The memory belongs to a persona; chats without one have none.
-            if chat.personaID != nil { chat.memory = newChatMemory }
-            // With Kapitsa the chat runs in the context Kapitsa was started with; back in LM Studio it takes the loaded one.
-            chat.contextLength = provider.loadsModels ? newChatContextLength : nil
-            newChatWebSearch = false
-            newChatWikipedia = false
-            newChatSkillIDs = []
-            newChatPersonaID = nil
-            newChatFolderID = nil
+            let name = text.isEmpty ? documents.first.map { ($0.name as NSString).deletingPathExtension } ?? text : text
+            let chat = makeNewChat(title: Self.title(for: name), modelId: modelId)
+            clearNewChatOptions()
             chats.insert(chat, at: 0)
             selectedChatID = chat.id
             chatID = chat.id
         }
 
         guard index(of: chatID) != nil else { return nil }
-        ask(text, images: images, documents: documents, in: chatID, model: modelId, spoken: spoken, from: origin)
+        ask(text, images: images, documents: documents, in: chatID, model: modelId, spoken: spoken, grounding: grounding, from: origin)
         return chatID
+    }
+
+    /// A chat with what was chosen for the next one in the composer (persona, skills, switches, links). It isn't in the
+    /// list yet, and the choices stay until `clearNewChatOptions`.
+    func makeNewChat(title: String, modelId: String) -> Chat {
+        var chat = Chat(title: title, modelId: modelId)
+        chat.hasCustomTitle = false
+        if newChatWebSearch { chat.webSearch = true }
+        if newChatWikipedia { chat.wikipediaSearch = true }
+        if !newChatActionGroups.isEmpty { chat.actionGroups = newChatActionGroups }
+        chat.actionApproval = newChatActionApproval
+        if !newChatLinks.isEmpty { chat.links = newChatLinks }
+        if newChatThinking { chat.thinking = true }
+        if let personaID = newChatPersonaID, persona(personaID) != nil {
+            chat.personaID = personaID
+        } else if !newChatSkillIDs.isEmpty {
+            chat.skillIDs = newChatSkillIDs
+        }
+        if let folderID = newChatFolderID, chatFolders.contains(where: { $0.id == folderID }) { chat.folderID = folderID }
+        // The memory belongs to a persona; chats without one have none.
+        if chat.personaID != nil { chat.memory = newChatMemory }
+        // With Kapitsa the chat runs in the context Kapitsa was started with; back in LM Studio it takes the loaded one.
+        chat.contextLength = provider.loadsModels ? newChatContextLength : nil
+        return chat
+    }
+
+    /// The choices went with a chat; the next one starts without them.
+    func clearNewChatOptions() {
+        newChatWebSearch = false
+        newChatWikipedia = false
+        newChatActionGroups = []
+        newChatActionApproval = nil
+        newChatLinks = []
+        newChatSkillIDs = []
+        newChatPersonaID = nil
+        newChatFolderID = nil
     }
 
     /// Adds the question to a chat (the main window's or the mini chat's) and lets the model answer it. With an
     /// `origin` the person typed it at that input: the question shows at once, the answer passes the gate
     /// (`submitAI`), and if the person cancels there, the question goes back into the input.
     func ask(_ text: String, images: [ImageAttachment], documents: [DocumentAttachment] = [], in chatID: Chat.ID, model modelId: String,
-             spoken: Bool = false, from origin: AIOrigin? = nil) {
+             spoken: Bool = false, grounding: GroundingLevel? = nil, from origin: AIOrigin? = nil) {
         guard let index = index(of: chatID) else { return }
         // The chat model has priority; outline and suggestions are rebuilt once the answer is complete.
         outlineTasks[chatID]?.cancel()
         followUpTasks[chatID]?.cancel()
-        let question = ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents)
+        var question = ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents)
+        question.grounding = grounding
+        let asked = question
         chats[index].messages.append(question)
         chats[index].modelId = modelId
         chats[index].updatedAt = Date()
@@ -1384,7 +1419,7 @@ final class AppModel {
             return
         }
         gateChat(chatID, origin: origin, text: text, refused: { [weak self] in
-            self?.withdrawQuestion(question, from: chatID, origin: origin)
+            self?.withdrawQuestion(asked, from: chatID, origin: origin)
         }) { [weak self] in
             // Meanwhile the person may have asked again in this chat (it goes with this answer) or stopped waiting.
             guard let self, !self.isGenerating(chatID), self.chat(chatID)?.messages.last?.role == .user else { return }
@@ -1435,6 +1470,7 @@ final class AppModel {
                     drafts[key] = question.content
                     draftImageLists[key] = question.images
                     draftDocumentLists[key] = question.documents
+                    draftGroundings[key] = question.grounding
                 }
             }
         }
@@ -1515,7 +1551,7 @@ final class AppModel {
         let fileTools = canCallTools ? PersonaFileTools(persona: persona(of: chats[index]), documents: shortenedDocuments(of: chats[index])) : nil
         // A turn that an action started runs without action tools (see `startTurn` in ChatActions).
         let actionTools = canCallTools && !chatsBeingAskedByActions.contains(chatID)
-            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index], excludingFinance: client.provider.sendsDataAway) } : nil
+            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index], linked: linkedItems(of: chats[index]), excludingFinance: client.provider.sendsDataAway) } : nil
         if actionTools != nil {
             prepareActionRun(for: chats[index])
             // The registry shuts FinanceStudio for this run as long as this answer goes to CometAPI, also if the
@@ -1531,7 +1567,8 @@ final class AppModel {
         let thalamusJob = thalamusJob(for: chats[index], model: modelId)
         // Kapitsa switches thinking per request. In LM Studio, Gemma 4 thinks only with its token at the very start of
         // the system prompt; Qwen 3.5 always thinks there.
-        let thinking = chats[index].thinking == true
+        let grounding = chats[index].messages.last?.role == .user ? chats[index].messages.last?.grounding : nil
+        let thinking = chats[index].thinking == true || grounding?.thinks == true
         let chat = chats[index]
         let history = chats[index].messages.filter { $0.error == nil && $0.hasContent }.map { message in
             var entry = ChatPayloadMessage(role: message.role.rawValue, content: modelContent(of: message, in: chat, toolsAvailable: canCallTools))
@@ -1645,6 +1682,11 @@ final class AppModel {
                 var notes = spokenNote
                 if let thalamusJob, let recall = await self?.runThalamus(thalamusJob, answerID: messageID) {
                     notes.insert(recall, at: 0)
+                }
+                // Looked up by the app before the model begins; what it brings takes its share of the room for results.
+                if let grounding, let found = await self?.runGrounding(grounding, chatID: chatID, messageID: messageID, model: modelId, budget: resultBudget * 4 / 5) {
+                    notes.append(found)
+                    resultBudget -= found.count
                 }
                 conversation = ChatPayloadBuilder.adding(notes: notes, toNewestOf: conversation)
                 try Task.checkCancellation()
@@ -1867,7 +1909,10 @@ final class AppModel {
         var chat = makeBranch(of: source, keeping: position, from: messageID, editedQuestion: true)
         // The first question names the chat, unless the user chose the title.
         if position == 0 && !source.isTitleCustom { chat.title = Self.title(for: text) }
-        chat.messages.append(ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents))
+        var question = ChatMessage(role: .user, content: text, images: images.isEmpty ? nil : images, documents: documents.isEmpty ? nil : documents)
+        // The same question, put better: it is looked up as before.
+        question.grounding = source.messages[position].grounding
+        chat.messages.append(question)
         open(chat)
         // Cancelled at the gate, the branch goes again and the chat it came from shows.
         let branchID = chat.id, sourceID = source.id
@@ -1913,6 +1958,7 @@ final class AppModel {
         chat.wikipediaSearch = source.wikipediaSearch
         chat.actionGroups = source.actionGroups
         chat.actionApproval = source.actionApproval
+        chat.links = source.links
         chat.thinking = source.thinking
         chat.folderID = source.folderID
         chat.skillIDs = source.skillIDs
@@ -2025,7 +2071,7 @@ final class AppModel {
     func messageID(at point: CGPoint) -> ChatMessage.ID? {
         // The skill library and the studios replace the message list; its last frames are stale then, and a
         // right-click into a document must open the document's menu, not the chat's.
-        guard sidebarMode == .chats, activeApplication == nil, conversation == nil,
+        guard sidebarMode == .chats, activeApplication == nil,
               messageViewport.contains(point), let chat = selectedChat else { return nil }
         return chat.messages.first { message in
             message.hasContent && messageFrames[message.id]?.contains(point) == true

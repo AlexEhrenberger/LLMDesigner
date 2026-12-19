@@ -189,7 +189,11 @@ final class ActionRegistry {
             security.readsUntrusted = security.readsUntrusted || preflight.readsUntrusted
             security.sensitive = security.sensitive || preflight.readsSensitive
             let levelKind: ActionKind = preflight.isInSafePlace ? .write : descriptor.kind
-            let level = state.approval?.level(for: levelKind, isSensitive: security.sensitive)
+            // The person linked exactly this with the chat: that is the yes to reading and changing it. Deleting for good
+            // (kind D) still goes through the question, and the rule about foreign and private data stands above both.
+            let isLinked = state.channel == .chat && descriptor.kind != .destructive
+                && app.linksCover(id, args: args, chatID: UUID(uuidString: state.id))
+            let level = isLinked ? .allow : state.approval?.level(for: levelKind, isSensitive: security.sensitive)
                 ?? approval.level(channel: state.channel, kind: levelKind, settings: app.settings)
             var decision = ActionPolicy.decide(
                 ActionPolicy.Input(channel: state.channel, runHasUntrusted: state.hasReadUntrusted, runHasSensitive: state.hasReadSensitive,

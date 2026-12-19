@@ -61,7 +61,7 @@ extension AppModel {
         let isPrivate = chat.memory == .on || persona?.files?.isEmpty == false
             || chat.messages.contains { $0.toolSteps?.contains { $0.kind.isFile } == true }
             || chatHasDocuments(chat)
-        let isForeign = chat.webSearch == true || chat.wikipediaSearch == true
+        let isForeign = chat.webSearch == true || chat.wikipediaSearch == true || chat.messages.contains { $0.grounding != nil }
             || chat.messages.contains { $0.toolSteps?.contains { !$0.kind.isFile && $0.kind != .action } == true }
             || chatHasDocuments(chat)
         return ActionPreflight(readsUntrusted: isForeign, readsSensitive: isPrivate, target: chat.title)
@@ -95,6 +95,8 @@ struct MessageInfo: Encodable, Sendable {
     var images: Int?
     /// Names of the attached documents; their text comes with chat.document.read.
     var documents: [String]?
+    /// How deep the app looked things up for this question.
+    var grounding: String?
     var tools: [Step]?
 
     init(_ message: ChatMessage, withReasoning: Bool, withTools: Bool) {
@@ -107,6 +109,7 @@ struct MessageInfo: Encodable, Sendable {
         error = message.error
         images = message.images?.count
         documents = message.documents.map { $0.map(\.name) }
+        grounding = message.grounding?.rawValue
         if withTools, let steps = message.toolSteps, !steps.isEmpty {
             tools = steps.map { Step(kind: $0.kind.rawValue, argument: $0.argument, status: $0.status.rawValue) }
         }
@@ -261,6 +264,23 @@ struct ChatTextArgs: Decodable, Sendable {
     var timeout: Int?
     /// Sends the pictures and documents waiting in the chat's composer along.
     var withDraft: Bool?
+    /// Looks the question up first, for this question only.
+    var grounding: GroundingLevel?
+
+    /// What the safety rule has to know. A grounding sends words made from the text to Wikipedia and the web: a run that
+    /// has read something foreign or private could carry it out that way, so the person decides. Its answer rests on web
+    /// pages and counts as foreign.
+    @MainActor
+    func preflight(_ context: ActionContext) throws -> ActionPreflight {
+        var check = context.app.chatPreflight(try context.app.actionChat(chat))
+        guard grounding != nil else { return check }
+        check.readsUntrusted = true
+        check.detail = text
+        if context.run.hasReadUntrusted || context.run.hasReadSensitive {
+            check.needsConsent = "Aus dieser Frage werden Suchbegriffe für Wikipedia und die Websuche; sie verlassen damit die App."
+        }
+        return check
+    }
 }
 
 /// Starting a turn is the same for `send` and `ask`.
@@ -282,7 +302,7 @@ private func startTurn(_ args: ChatTextArgs, context: ActionContext) throws -> (
         app.setDraftImages([], of: chat.id)
         app.setDraftDocuments([], of: chat.id)
     }
-    app.ask(args.text, images: images, documents: documents, in: chat.id, model: model)
+    app.ask(args.text, images: images, documents: documents, in: chat.id, model: model, grounding: args.grounding)
     return (chat, count)
 }
 
@@ -304,6 +324,7 @@ private func waitForAnswer(in chatID: Chat.ID, app: AppModel, timeout: Int) asyn
 private let chatTextSchema: [String: JSONSchema] = [
     "chat": .string("Chat (ID oder Titel)"), "text": .string("Die Nachricht"),
     "withDraft": .boolean("Bilder und Dokumente aus dem Eingabefeld mitschicken (chat.image.attach, chat.document.attach)"),
+    "grounding": .choice(GroundingLevel.allCases.map(\.rawValue), "Vorher nachschlagen, nur für diese Frage: simple (Wikipedia), extended (+ Websuche), deep (+ mehrere Quellen), thorough (+ Denken und kritische Diskussion)"),
 ]
 
 struct ChatSendAction: LLMDAction {
@@ -316,7 +337,7 @@ struct ChatSendAction: LLMDAction {
         input: .object(chatTextSchema, required: ["chat", "text"]), output: .freeObject(), groups: ["chat.core"]
     )
     static func preflight(_ args: ChatTextArgs, context: ActionContext) throws -> ActionPreflight {
-        context.app.chatPreflight(try context.app.actionChat(args.chat))
+        try args.preflight(context)
     }
     static func run(_ args: ChatTextArgs, context: ActionContext) async throws -> Output {
         let (chat, count) = try startTurn(args, context: context)
@@ -353,7 +374,7 @@ struct ChatAskAction: LLMDAction {
         output: .freeObject(), example: "llmd chat ask Recherche 'Fasse das zusammen'", groups: ["core", "chat.core"]
     )
     static func preflight(_ args: ChatTextArgs, context: ActionContext) throws -> ActionPreflight {
-        context.app.chatPreflight(try context.app.actionChat(args.chat))
+        try args.preflight(context)
     }
     static func run(_ args: ChatTextArgs, context: ActionContext) async throws -> MessageInfo {
         let app = context.app
