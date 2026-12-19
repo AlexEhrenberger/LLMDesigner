@@ -42,6 +42,7 @@ flowchart LR
     L --> FI["Finanzen/Konten/‹id›/<br/>finanzen.json, Buchungen/‹yyyy-MM›.json"]
     L --> KA["Kalender/<br/>‹id›.json: ein Kalender"]
     L --> AB["Adressbuecher/<br/>‹id›.json: ein Adressbuch"]
+    L --> CB["CodeBakery/‹id›/<br/>bakery.json, Projekt/ mit echten Dateien"]
     L --> PD["Präsentationen/Designs/<br/>eigene CSS-Designs"]
     L --> AG["AgentSteps/<br/>Aufgaben/‹id›.json, Protokolle/‹id›.json,<br/>Protokolle/Aktivitaet/‹Tag›.log"]
 ```
@@ -616,6 +617,31 @@ Der **iCalendar-Import** (`.ics` aus Apple Kalender, Google, Outlook) liest UTF-
 - Die Kontakte stehen nach Nachname sortiert (Firmen nach ihrem Namen). Ein kaputter Eintrag kostet nur diesen Kontakt.
 
 Der **vCard-Import** (`.vcf`, Version 2.1, 3.0 und 4.0) liest `N`/`FN`, `ORG`, `TITLE`, `EMAIL`, `TEL` (auch `tel:`-URIs), `ADR`, `BDAY`, `URL`, `NOTE`, `CATEGORIES`, `UID`, Gruppenvorsilben wie `item1.` und Quoted-Printable. Ein Kontakt mit derselben UID, oder demselben Namen und einer gemeinsamen Nummer oder E-Mail-Adresse (oder wo eine Seite keine hat), wird aktualisiert statt verdoppelt; der Favorit bleibt, Etiketten kommen hinzu, Notiz und Geburtstag bleiben, wenn die Karte keine mitbringt. Der Export schreibt vCard 3.0, einen Geburtstag ohne Jahr als `--MMDD`.
+
+## CodeBakery
+
+Eine **CodeBakery** ist ein Ordner `CodeBakery/<id>/` mit echten Dateien: `bakery.json` und `Projekt/` mit dem Web-Projekt, wie es auch ein Browser oder ein anderer Editor öffnet (`index.html`, `style.css`, `script.js`, `Bilder/logo.png` …). Welche Dateien es gibt, steht nur im Ordner, nicht in `bakery.json`.
+
+```json
+{
+  "format" : 1,
+  "bakery" : {
+    "id" : "…", "titel" : "Memory Spiel", "offeneDatei" : "script.js",
+    "erstellt" : "…", "geaendert" : "…",
+    "gespraech" : [
+      { "id" : "…", "rolle" : "person", "text" : "Ein Memory-Spiel mit acht Paaren.", "zeit" : "…" },
+      { "id" : "…", "rolle" : "ki", "text" : "Das Spiel steht …", "zeit" : "…",
+        "aenderungen" : [{ "datei" : "index.html", "art" : "neu" }] }
+    ]
+  }
+}
+```
+
+`rolle` ist `person` oder `ki`, `art` ist `neu`, `geaendert` oder `geloescht`. `problem` (optional) sagt, was sich nicht eintragen ließ. Den Code einer Antwort speichert das Gespräch nicht, er steht in den Dateien. `ordner` (optional) ist der Ordner der Seitenleiste.
+
+Erlaubt sind `html`, `htm`, `css`, `js`, `json`, `txt`, `md`, `csv` (je bis 1 MB) und `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `avif`, `ico` (je bis 20 MB), höchstens vier Ebenen tief. Andere, versteckte und verlinkte Dateien (Symlinks) zeigt die App nicht und fasst sie nicht an. Der Stand vor einer Änderung der KI („Zurücknehmen“) liegt nur im Speicher und gilt, bis die Bibliothek geschlossen wird.
+
+In den Einstellungen der Bibliothek stehen `codeBakeryLast` (zuletzt offen) und `codeBakeryAusgeklappt` (in der Seitenleiste ausgefahren). In Git bekommen neue Bibliotheken für `CodeBakery/*/Projekt/**` die Attribute `!diff !merge`: Projektdateien führt Git zeilenweise zusammen, auch `.json`.
 
 ## Tresor
 

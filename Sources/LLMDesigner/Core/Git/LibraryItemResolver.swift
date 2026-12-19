@@ -2,7 +2,7 @@ import Foundation
 
 /// What a file in the library belongs to, so lists show "Hausarbeit Statistik" instead of `Documents/3BC4….md`.
 enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
-    case document, presentation, source, world, note, project, podcast, dataBlock, template, research, course
+    case document, presentation, source, world, note, project, podcast, dataBlock, template, research, bakery, course
     case learning, finance, calendar, addressBook, agentTask, skills, designs, library, other
 
     var label: String {
@@ -17,6 +17,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .dataBlock: "Datenblock"
         case .template: "Vorlage"
         case .research: "Recherche"
+        case .bakery: "CodeBakery"
         case .course: "Kurs"
         case .learning: "Lernen"
         case .finance: "Finanzen"
@@ -42,6 +43,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .podcast: "PodcastStudio"
         case .dataBlock, .template: "Data Studio"
         case .research: "Rechercherista"
+        case .bakery: "CodeBakery"
         case .course, .learning: "Learning Studio"
         case .finance: "FinanceStudio"
         case .calendar: "Kalender"
@@ -63,6 +65,7 @@ enum LibraryItemKind: String, Sendable, CaseIterable, Comparable {
         case .podcast: StudioApplication.podcast.symbol
         case .dataBlock, .template: StudioApplication.data.symbol
         case .research: StudioApplication.research.symbol
+        case .bakery: StudioApplication.bakery.symbol
         case .course, .learning: StudioApplication.learning.symbol
         case .finance: StudioApplication.finance.symbol
         case .calendar: StudioApplication.calendar.symbol
@@ -142,6 +145,8 @@ struct LibraryItemResolver {
             if let id = uuid(second) { return (.template, id, "Vorlagen/\(id)/vorlage.json") }
         case "Recherchen":
             if let id = uuid(second) { return (.research, id, "Recherchen/\(id)/recherche.json") }
+        case "CodeBakery":
+            if let id = uuid(second) { return (.bakery, id, "CodeBakery/\(id)/bakery.json") }
         case "Lernen":
             if let id = uuid(second) { return (.course, id, "Lernen/\(id)/kurs.json") }
             return (.learning, "Lernen", "Lernen/lernen.json")

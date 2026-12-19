@@ -270,7 +270,8 @@ struct LibraryViewState {
     var chat: UUID?
     var document: UUID?
     var project: UUID?
-    var citation, stories, notes, podcast, data, research, learning, finance, calendar, contacts: Bool
+    var bakeryID: UUID?
+    var citation, stories, notes, podcast, data, research, bakery, learning, finance, calendar, contacts: Bool
 
     init(_ app: AppModel) {
         chat = app.selectedChatID
@@ -282,6 +283,8 @@ struct LibraryViewState {
         podcast = app.podcastStudioOpen
         data = app.dataStudioOpen
         research = app.researchStudioOpen
+        bakery = app.bakeryStudioOpen
+        bakeryID = app.selectedBakeryID
         learning = app.learningStudioOpen
         finance = app.financeStudioOpen
         calendar = app.calendarStudioOpen
@@ -298,6 +301,8 @@ struct LibraryViewState {
         app.podcastStudioOpen = podcast
         app.dataStudioOpen = data
         app.researchStudioOpen = research
+        if let bakeryID, app.bakeries.bakery(bakeryID) != nil { app.selectedBakeryID = bakeryID }
+        app.bakeryStudioOpen = bakery
         app.learningStudioOpen = learning
         app.financeStudioOpen = finance
         app.calendarStudioOpen = calendar

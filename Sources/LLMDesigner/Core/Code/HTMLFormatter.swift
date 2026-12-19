@@ -2,8 +2,8 @@ import Foundation
 
 /// Lays out HTML by its nesting, two spaces per level. The rules are those of the usual formatters (Prettier,
 /// js-beautify): elements that make blocks stand on lines of their own, elements that flow with the text stay in it,
-/// because white space around them shows in the browser; `pre` and `textarea` are left as they are. CSS gets one
-/// declaration per line, JavaScript moves as a whole. Only white space changes, otherwise the code comes back untouched.
+/// because white space around them shows in the browser; `pre` and `textarea` are left as they are. CSS and JavaScript
+/// inside the page get the layout of their own formatters. Only white space changes, otherwise the code comes back untouched.
 enum HTMLFormatter {
     static func format(_ code: String) -> String {
         var parser = Parser(bytes: Array(code.utf8))
@@ -382,11 +382,23 @@ enum HTMLFormatter {
         return lines
     }
 
-    // MARK: JavaScript
+    // MARK: CSS and JavaScript
 
-    /// JavaScript moves to its level and keeps its own indentation; code without any is indented by its brackets.
-    /// Lines inside a template string are text and stay.
+    /// The sheet as `CSSFormatter` lays it out, at its level.
+    private static func css(_ raw: String, level: Int) -> [String] {
+        // Placeholders of a template engine look like rules: such a sheet only moves.
+        CSSFormatter.hasPlaceholders(raw) ? moved(raw, level: level) : CSSFormatter.lines(raw, level: level)
+    }
+
     private static func script(_ raw: String, level: Int) -> [String] {
+        guard let lines = JavaScriptFormatter.lines(raw) else { return moved(raw, level: level) }
+        // Lines inside a template string are text and stay where they are.
+        return lines.map { $0.isText || $0.text.isEmpty ? $0.text : indent(level) + $0.text }
+    }
+
+    /// Code `JavaScriptFormatter` can't read moves to its level and keeps its own indentation; code without any is
+    /// indented by its brackets. Lines inside a template string are text and stay.
+    private static func moved(_ raw: String, level: Int) -> [String] {
         // The scanner colours JavaScript only inside its element; the opening tag is taken off again.
         let opening = "<script>"
         let offset = opening.utf16.count
@@ -431,103 +443,5 @@ enum HTMLFormatter {
             if line.isText || line.text.isEmpty { return line.text }
             return indent(level) + (isFlat ? indent(line.depth) : String(repeating: " ", count: line.width - least)) + line.text
         }
-    }
-
-    // MARK: CSS
-
-    /// One selector and one declaration per line; line breaks inside a value stay.
-    private static func css(_ raw: String, level: Int) -> [String] {
-        // Placeholders of a template engine look like rules: such a sheet only moves.
-        if raw.contains("{{") || raw.contains("{%") { return script(raw, level: level) }
-        let bytes = Array(raw.utf8)
-        var lines: [String] = []
-        var depth = 0
-        var buffer = ""
-        var brackets = 0
-        var breaks = 0
-        var spaces = false
-        var index = 0
-
-        func string(_ start: Int, _ end: Int) -> String { String(decoding: bytes[start..<end], as: UTF8.self) }
-        func beginStatement() {
-            if breaks > 1, !lines.isEmpty, lines.last?.hasSuffix("{") == false { lines.append("") }
-        }
-        func put(_ text: String) {
-            if buffer.isEmpty { beginStatement() } else if spaces { buffer += breaks > 0 ? "\n" : " " }
-            spaces = false
-            breaks = 0
-            buffer += text
-        }
-        func flush(_ suffix: String) {
-            var text = buffer
-            buffer = ""
-            spaces = false
-            breaks = 0
-            let isRule = suffix.hasSuffix("{")
-            if !isRule, depth > 0, !text.hasPrefix("@"), let colon = text.firstIndex(of: ":") {
-                let name = text[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
-                let value = text[text.index(after: colon)...].drop { $0 == " " }
-                text = name + (value.isEmpty || value.first == "\n" ? ":" : ": ") + value
-            }
-            guard !text.isEmpty || !suffix.isEmpty else { return }
-            let parts = (text + (isRule && text.isEmpty ? "{" : suffix)).components(separatedBy: "\n")
-            for (number, part) in parts.enumerated() {
-                lines.append(indent(level + depth + (number > 0 && !isRule ? 1 : 0)) + part)
-            }
-        }
-
-        while index < bytes.count {
-            let byte = bytes[index]
-            if isSpace(byte) {
-                spaces = true
-                if byte == 0x0A { breaks += 1 }
-                index += 1
-            } else if byte == 0x2F, index + 1 < bytes.count, bytes[index + 1] == 0x2A {
-                var end = index + 2
-                while end + 1 < bytes.count, !(bytes[end] == 0x2A && bytes[end + 1] == 0x2F) { end += 1 }
-                end = min(end + 2, bytes.count)
-                let comment = string(index, end)
-                if !buffer.isEmpty {
-                    put(comment)
-                } else if breaks == 0, !lines.isEmpty {
-                    lines[lines.count - 1] += " " + comment        // behind a declaration
-                } else {
-                    beginStatement()
-                    lines.append(indent(level + depth) + comment)
-                }
-                if buffer.isEmpty { spaces = false; breaks = 0 }
-                index = end
-            } else if byte == 0x22 || byte == 0x27 {
-                var end = index + 1
-                while end < bytes.count, bytes[end] != byte { end += bytes[end] == 0x5C ? 2 : 1 }
-                end = min(end + 1, bytes.count)
-                put(string(index, end))
-                index = end
-            } else if byte == 0x7B {
-                if buffer.isEmpty { beginStatement() }
-                flush(" {")
-                depth += 1
-                brackets = 0
-                index += 1
-            } else if byte == 0x7D {
-                flush("")
-                depth = max(0, depth - 1)
-                brackets = 0
-                lines.append(indent(level + depth) + "}")
-                index += 1
-            } else if byte == 0x3B, brackets == 0 {
-                flush(";")
-                index += 1
-            } else {
-                if byte == 0x28 { brackets += 1 }
-                if byte == 0x29 { brackets = max(0, brackets - 1) }
-                var end = index + 1
-                while end < bytes.count, !isSpace(bytes[end]), ![0x22, 0x27, 0x7B, 0x7D, 0x3B, 0x2F, 0x28, 0x29].contains(bytes[end]) { end += 1 }
-                put(string(index, end))
-                index = end
-            }
-        }
-        flush("")
-        return lines
     }
 }

@@ -18,7 +18,7 @@ flowchart LR
     REG --> POL["ActionPolicy<br/>Rule of Two"]
     REG --> APP["ActionApproval<br/>Dialog oder Eingang des Laufs"]
     AG["AgentSteps-Lauf"] --> REG
-    REG --> ACT["Actions<br/>Writer, Presenter, Citation, Stories, Notes, Projekte, Podcast,<br/>Data, Rechercherista, Learning, Finance,<br/>Kalender, Adressbuch, Chat"]
+    REG --> ACT["Actions<br/>Writer, Presenter, Citation, Stories, Notes, Projekte, Podcast,<br/>Data, Rechercherista, Learning, Finance,<br/>Kalender, Adressbuch, CodeBakery, Chat"]
     ACT --> AM["AppModel und Bibliothek"]
 ```
 
@@ -176,6 +176,17 @@ llmd contacts birthdays --days 14
 llmd contacts import vcf --file ~/Downloads/Kontakte.vcf
 ```
 
+## CodeBakery
+
+Web-Projekte aus HTML, CSS, JavaScript und Grafiken. `bakery` nimmt ID oder Titel, `file` den Pfad im Projekt. Dateien zu lesen gilt als fremd. Pakete und Skripte aus dem Netz lehnt die App ab, und starten kann ein Projekt nur der Mensch: Dafür gibt es keine Action. Katalog: [CodeBakery-Actions](plan/CodeBakery-Actions.md).
+
+```bash
+llmd bakery create --title "Memory Spiel" --open
+llmd bakery file write --bakery "Memory Spiel" --file index.html --stdin-to text < index.html
+llmd bakery image add --bakery "Memory Spiel" --path ~/Desktop/logo.png
+llmd bakery format --bakery "Memory Spiel"
+```
+
 ## Git
 
 Ist Git für die Bibliothek eingeschaltet (Power-Zugriff → Git oder `llmd git enable`), nennen alle Git-Actions Dinge mit Titel statt Pfad. `git.commit` nimmt alles oder nur die genannten Dinge, `git.restore` committet vorher den jetzigen Stand. `git.push` wirkt nach außen und fragt deshalb immer nach; den Remote setzt nur die Oberfläche, nie ein Agent. Git läuft ohne Hooks und prüft die Konfiguration der Bibliothek, bevor es etwas tut. Konzept: [Git-Modul](plan/Git-Modul.md).
@@ -252,7 +263,7 @@ claude mcp add llmd -- "/Pfad/LLM Designer.app/Contents/Helpers/llmd" mcp --prof
 | Profil | Inhalt |
 |---|---|
 | `core` | der kleine Satz zum Lesen, Schreiben, Präsentieren, Zitieren und Fragen |
-| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `calendar`, `contacts`, `chat`, `agents` | ein Studio (bei `finance`, `calendar` und `contacts` nur, was keine privaten Daten liest) |
+| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `calendar`, `contacts`, `bakery`, `chat`, `agents` | ein Studio (bei `finance`, `calendar` und `contacts` nur, was keine privaten Daten liest) |
 | `full` | alles außer privaten Daten |
 
 Jedes Profil hat zusätzlich `llmd_search_actions` und `llmd_run_action`, damit kleine Modelle nicht alle Tools laden müssen. Dazu kommen Resources (`llmd://writer/doc/{id}`, `llmd://presenter/deck/{id}`, `llmd://citation/source/{key}`, `llmd://stories/world/{id}`, `llmd://notes/note/{id}`, `llmd://projects/project/{id}`, `llmd://podcast/podcast/{id}`), Prompts aus Skills und `subscriptions/listen`.

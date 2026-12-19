@@ -1,9 +1,9 @@
 import Foundation
 
 /// Applications next to the chat where the model helps with a piece of work. Only the menu exists so far;
-/// Writer Studio comes first. Coding Studio follows later.
+/// Writer Studio comes first.
 enum StudioApplication: String, CaseIterable, Identifiable {
-    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, finance, calendar, contacts, git, agents
+    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, bakery, finance, calendar, contacts, git, agents
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .data: "Data Studio"
         case .research: "Rechercherista"
         case .learning: "Learning Studio"
+        case .bakery: "CodeBakery"
         case .finance: "FinanceStudio"
         case .calendar: "Kalender"
         case .contacts: "Adressbuch"
@@ -39,6 +40,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .data: "tablecells"
         case .research: "binoculars"
         case .learning: "leaf"
+        case .bakery: "shippingbox"
         case .finance: "eurosign.circle"
         case .calendar: CalendarBook.defaultSymbol
         case .contacts: AddressBook.defaultSymbol
@@ -58,6 +60,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .data: "Data Studio – Datenblöcke und Vorlagen"
         case .research: "Rechercherista – neue Recherche"
         case .learning: "Learning Studio – Lernbäume und Karteikarten"
+        case .bakery: "CodeBakery – neues Web-Projekt"
         case .finance: "FinanceStudio – Kontostand, Buchungen und Planung"
         case .calendar: "Kalender – Termine und Geburtstage"
         case .contacts: "Adressbuch – Kontakte mit Telefon, E-Mail und Anschrift"
@@ -82,6 +85,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .data: "Datenblöcke für Platzhalter, Vorlagen und Masterfolien"
         case .research: "Gründlich recherchieren, Schritt für Schritt bis zum Bericht"
         case .learning: "Disziplinen, Kurse, Karteikarten und Lernfortschritt"
+        case .bakery: "Web-Projekte aus HTML, CSS und JavaScript mit der KI bauen"
         case .finance: "Kontostand, Einnahmen und Ausgaben, Fixkosten und Sparziele"
         case .calendar: "Termine in Monat, Woche und Liste, mit Wiederholungen und Geburtstagen"
         case .contacts: "Kontakte mit Telefon, E-Mail, Anschrift und Geburtstag"

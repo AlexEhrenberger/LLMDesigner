@@ -94,6 +94,7 @@ extension AppModel {
         case .podcast(let podcast): podcast.question.isEmpty && podcast.script.isEmpty
         case .note(let note): note.title.isEmpty && note.todos.isEmpty && note.text.isEmpty
         case .research(let research): research.question.isEmpty && research.report.isEmpty
+        case .bakery(let bakery): bakery.title.isEmpty && bakery.messages.isEmpty
         }
     }
 
@@ -156,6 +157,8 @@ extension AppModel {
             return .init(id: note.id, kind: "Note", title: note.displayTitle, snippet: Self.snippet(todos.isEmpty ? note.text : todos))
         case .research(let research):
             return .init(id: research.id, kind: "Recherche", title: research.displayTitle, snippet: Self.snippet(research.question))
+        case .bakery(let bakery):
+            return .init(id: bakery.id, kind: "Web-Projekt", title: bakery.displayTitle, snippet: Self.snippet(bakery.messages.first { $0.role == .person }?.text ?? ""))
         }
     }
 

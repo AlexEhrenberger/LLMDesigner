@@ -29,7 +29,10 @@ enum CodeIndentation {
                 let name = code[code.index(after: open)...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }.lowercased()
                 if !name.isEmpty, !HTMLTags.void.contains(name) { return leading + unit }
             }
-        case .sql, .markdown:
+        case .javascript:
+            // The statements of a `case` stand one level deeper.
+            if code.hasSuffix(":"), code.hasPrefix("case ") || code.hasPrefix("default") { return leading + unit }
+        case .sql, .css, .markdown:
             break
         }
         return leading

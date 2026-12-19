@@ -60,16 +60,21 @@ enum CodeTheme {
 /// words); it doesn't parse them, so incomplete code is coloured as far as it goes.
 enum CodeHighlighter {
     static func tokens(in code: String, language: CodeLanguage) -> [CodeToken] {
-        if language == .html || language == .markdown {
+        if [.html, .css, .javascript, .markdown].contains(language) {
             var scanner = MarkupScanner(units: Array(code.utf16))
-            if language == .html { scanner.html() } else { scanner.markdown() }
+            switch language {
+            case .css: scanner.css()
+            case .javascript: scanner.javaScript()
+            case .markdown: scanner.markdown()
+            default: scanner.html()
+            }
             return scanner.tokens
         }
         var scanner = Scanner(units: Array(code.utf16))
         switch language {
         case .python: scanner.python()
         case .sql: scanner.sql()
-        case .html, .markdown: break
+        case .html, .css, .javascript, .markdown: break
         }
         return scanner.tokens
     }

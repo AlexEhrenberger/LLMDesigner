@@ -3,7 +3,7 @@ import Foundation
 /// The languages the app knows in code blocks, in the chat as in Writer Studio and Presenter Studio: they are coloured,
 /// indented and formatted for their language. Python and SQL can also be shown as a flow chart in the content analysis.
 enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
-    case python, sql, html, markdown
+    case python, sql, html, css, javascript, markdown
 
     var id: String { rawValue }
 
@@ -12,6 +12,8 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
         case .python: "Python"
         case .sql: "SQL"
         case .html: "HTML"
+        case .css: "CSS"
+        case .javascript: "JavaScript"
         case .markdown: "Markdown"
         }
     }
@@ -19,11 +21,11 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
     /// What the code block's fence says in Markdown: ```` ```python ````.
     var fence: String { rawValue }
 
-    /// One level of indentation: four spaces in Python and SQL, two in HTML and Markdown, as their formatters have it.
+    /// One level of indentation: four spaces in Python and SQL, two in the languages of the web and Markdown, as their formatters have it.
     var indent: String {
         switch self {
         case .python, .sql: "    "
-        case .html, .markdown: "  "
+        case .html, .css, .javascript, .markdown: "  "
         }
     }
 
@@ -39,6 +41,8 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
         case "sql", "mysql", "postgres", "postgresql", "pgsql", "plpgsql", "sqlite", "tsql", "plsql", "mariadb", "sparksql", "hiveql", "bigquery":
             self = .sql
         case "html", "htm", "html5", "xhtml", "svg": self = .html
+        case "css": self = .css
+        case "javascript", "js", "mjs", "cjs", "ecmascript", "node": self = .javascript
         case "markdown", "md", "mdown", "mkd", "commonmark", "gfm": self = .markdown
         default: return nil
         }

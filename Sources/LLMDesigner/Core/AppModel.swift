@@ -52,6 +52,7 @@ enum SidebarEntry: Identifiable {
     case podcast(Podcast)
     case note(Note)
     case research(Research)
+    case bakery(CodeBakery)
 
     var id: UUID {
         switch self {
@@ -60,6 +61,7 @@ enum SidebarEntry: Identifiable {
         case .podcast(let podcast): podcast.id
         case .note(let note): note.id
         case .research(let research): research.id
+        case .bakery(let bakery): bakery.id
         }
     }
 
@@ -70,6 +72,7 @@ enum SidebarEntry: Identifiable {
         case .podcast(let podcast): podcast.updatedAt
         case .note(let note): note.updatedAt
         case .research(let research): research.updatedAt
+        case .bakery(let bakery): bakery.updatedAt
         }
     }
 
@@ -80,6 +83,7 @@ enum SidebarEntry: Identifiable {
         case .podcast(let podcast): podcast.folderID
         case .note(let note): note.folderID
         case .research(let research): research.folderID
+        case .bakery(let bakery): bakery.folderID
         }
     }
 }
@@ -522,6 +526,8 @@ final class AppModel {
     /// Rechercherista takes the main area (see AppModel+Research.swift).
     var researchStudioOpen = false
     var researchStudioCommand: ResearchStudioCommand?
+    /// CodeBakery takes the main area (see AppModel+Bakery.swift).
+    var bakeryStudioOpen = false
     /// Learning Studio takes the main area (see AppModel+Learning.swift).
     var learningStudioOpen = false
     var learningStudioCommand: LearningStudioCommand?
@@ -563,6 +569,8 @@ final class AppModel {
     var selectedNoteID: UUID?
     /// The research open in Rechercherista; nil shows all of them (see AppModel+Research.swift).
     var selectedResearchID: UUID?
+    /// The container open in CodeBakery; nil shows all of them.
+    var selectedBakeryID: UUID?
     /// How far the running and waiting podcasts are.
     var podcastProgress: [UUID: PodcastProgress] = [:]
     /// Podcasts whose cast the model is proposing.
@@ -610,6 +618,7 @@ final class AppModel {
         if !generationTasks.isEmpty || !streamingMessageIDs.isEmpty { return "Eine Antwort" }
         if podcastTask != nil { return "Ein Podcast" }
         if research.records.records.contains(where: { $0.phase.isRunning }) { return "Eine Recherche" }
+        if !bakeries.work.isEmpty { return "Eine CodeBakery" }
         if agents.activeRunID != nil { return "Ein Agent" }
         return nil
     }
@@ -712,6 +721,8 @@ final class AppModel {
     @ObservationIgnored let dataStudio = DataStudio()
     /// Rechercherista: research assignments with their tree of questions, sources and report.
     @ObservationIgnored let research = ResearchLibrary()
+    /// CodeBakery: containers with the files of a web project each.
+    @ObservationIgnored let bakeries = BakeryLibrary()
     /// Learning Studio: disciplines, courses, flash cards and their schedule.
     @ObservationIgnored let learning = LearningLibrary()
     /// FinanceStudio's accounts, one folder each (see FinanceAccounts.swift).
@@ -866,6 +877,7 @@ final class AppModel {
         // accounts (only their names are needed, but a world's file is the world).
         podcasts.loadIfNeeded()
         research.loadIfNeeded()
+        loadBakeries()
         learning.loadSpacesIfNeeded()
         stories.loadIfNeeded()
         // Calendars and address books are collections of the sidebar; the calendar also shows the birthdays.
@@ -896,6 +908,8 @@ final class AppModel {
         projects.saveAll()
         dataStudio.saveAll()
         research.saveAll()
+        bakeries.tasks.values.forEach { $0.cancel() }
+        bakeries.saveAll()
         learning.saveAll()
         finance.saveAll()
         calendars.saveAll()
@@ -1090,6 +1104,7 @@ final class AppModel {
             + podcasts.podcasts.filter { $0.matches(query) }.map(SidebarEntry.podcast)
             + notes.notes.filter { $0.matches(query) }.map(SidebarEntry.note)
             + research.records.records.filter { $0.matches(query) }.map(SidebarEntry.research)
+            + bakeries.records.records.filter { bakeryMatches($0, query) }.map(SidebarEntry.bakery)
         return entries.sorted { $0.updatedAt > $1.updatedAt }
     }
 
@@ -1097,6 +1112,7 @@ final class AppModel {
     var allSidebarEntries: [SidebarEntry] {
         chats.map(SidebarEntry.chat) + documents.map(SidebarEntry.document) + podcasts.podcasts.map(SidebarEntry.podcast)
             + notes.notes.map(SidebarEntry.note) + research.records.records.map(SidebarEntry.research)
+            + bakeries.records.records.map(SidebarEntry.bakery)
     }
 
     /// Chats and documents outside any folder, grouped by date.

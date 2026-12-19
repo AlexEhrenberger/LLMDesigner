@@ -37,6 +37,7 @@ enum GitSetup {
     # Angelegt von LLM Designer.
     Documents/*.md  diff=llmd merge=llmd
     *.json          diff=llmd merge=llmd
+    CodeBakery/*/Projekt/** !diff !merge
     *.m4a binary
     *.mp4 binary
     *.mov binary

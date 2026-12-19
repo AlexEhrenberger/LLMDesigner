@@ -9,6 +9,7 @@ struct RecentItem: Hashable, Sendable {
         case document = "dokument"
         case note
         case research = "recherche"
+        case bakery = "codebakery"
         case podcast
         case project = "projekt"
         case world = "romanwelt"
@@ -27,6 +28,7 @@ struct RecentItem: Hashable, Sendable {
             case .document: .writer
             case .note: .notes
             case .research: .research
+            case .bakery: .bakery
             case .podcast: .podcast
             case .project: .projects
             case .world: .stories

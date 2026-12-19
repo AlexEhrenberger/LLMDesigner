@@ -14,7 +14,7 @@ enum CodeRunner {
         case .html: .browser
         case .markdown: .preview
         case .python: .terminal
-        case .sql, nil: nil
+        case .sql, .css, .javascript, nil: nil
         }
     }
 
@@ -51,6 +51,24 @@ enum CodeRunner {
             } catch {
                 let alert = NSAlert()
                 alert.messageText = "Der Code ließ sich nicht starten"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+        }
+    }
+
+    /// Opens a web project: its files as they are now, in a folder that stays the same for each project, so that a
+    /// page already open in the browser shows the new version when it is loaded again.
+    @MainActor
+    static func run(_ project: [BakeryFile], page: String, id: UUID, pictures: URL) {
+        Task {
+            do {
+                guard let browser = CodeBrowser.chosen?.url ?? CodeBrowser.standard?.url else { throw RunError.noBrowser }
+                let file = try await Task.detached { try site(project, page: page, id: id, pictures: pictures) }.value
+                try await open(file, with: browser)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Das Projekt ließ sich nicht öffnen"
                 alert.informativeText = error.localizedDescription
                 alert.runModal()
             }
@@ -112,6 +130,26 @@ enum CodeRunner {
         let file = folder.appendingPathComponent("Vorschau.html")
         try (Data([0xEF, 0xBB, 0xBF]) + Data(code.utf8)).write(to: file)
         return file
+    }
+
+    /// A web project as a folder the browser can read. The library itself isn't opened: a page could read the files
+    /// around it, and a Tresor must be free to close.
+    static func site(_ project: [BakeryFile], page: String, id: UUID, pictures: URL, in folder: URL = folder) throws -> URL {
+        let files = FileManager.default
+        let root = folder.appendingPathComponent(id.uuidString, isDirectory: true)
+        try? files.removeItem(at: root)
+        try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for file in project {
+            let target = root.appendingPathComponent(file.path)
+            try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let text = file.text {
+                let mark = file.kind == .html ? Data([0xEF, 0xBB, 0xBF]) : Data()
+                try (mark + Data(text.utf8)).write(to: target)
+            } else {
+                try files.copyItem(at: pictures.appendingPathComponent(file.path), to: target)
+            }
+        }
+        return root.appendingPathComponent(page)
     }
 
     /// The program and a file that runs it when the Terminal opens it. Behind the program a shell goes on in its

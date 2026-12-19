@@ -15,6 +15,7 @@ enum AIOrigin: String, Sendable, CaseIterable {
     case writer
     case presenter
     case research
+    case bakery
     case podcast
     case learning
     case agentSteps
@@ -30,6 +31,7 @@ enum AIOrigin: String, Sendable, CaseIterable {
         case .writer: "Writer Studio"
         case .presenter: "Presenter Studio"
         case .research: "Research Studio"
+        case .bakery: "CodeBakery"
         case .podcast: "Podcast Studio"
         case .learning: "Learning Studio"
         case .agentSteps: "AgentSteps"

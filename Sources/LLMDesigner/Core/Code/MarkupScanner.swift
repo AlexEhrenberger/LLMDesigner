@@ -10,6 +10,9 @@ struct MarkupScanner {
     init(units: [UInt16]) { self.units = units }
 
     mutating func html() { html(0, units.count) }
+    /// A style sheet and a script of their own, as in the files of a CodeBakery.
+    mutating func css() { css(0, units.count) }
+    mutating func javaScript() { javaScript(0, units.count) }
 
     // MARK: Reading
 
