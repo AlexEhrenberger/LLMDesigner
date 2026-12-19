@@ -119,6 +119,9 @@ final class LibrarySession {
         isSwitching = true
         defer { isSwitching = false }
         await app.close()
+        // Pages made from code blocks belong to the library; those of a Tresor don't stay behind as plain files.
+        CodePreviewWindow.closeAll()
+        if library.isEncrypted { CodeRunner.clear() }
         // The Tresor that was open locks once everything of it is written.
         if let previous = library.vault, previous.mountPoint != next.vault?.mountPoint { lock(previous) }
         AppLibrary.current = next
@@ -142,6 +145,7 @@ final class LibrarySession {
         guard let vault = library.vault else { return done() }
         Task {
             await app.close()
+            CodeRunner.clear()
             try? vault.lock()
             done()
         }

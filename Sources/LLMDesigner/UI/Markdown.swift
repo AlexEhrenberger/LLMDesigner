@@ -31,13 +31,17 @@ struct MarkdownView: View {
     var anchorMessageID: UUID?
     var highlightedBlock: Int?
     var bookmarkedBlocks: Set<Int> = []
+    /// While the model writes, the last block grows: its code is coloured but not laid out anew with every piece.
+    var isStreaming = false
+    /// Off where the text stands for what will be inserted: code then looks as it was written.
+    var formatsCode = true
 
     var body: some View {
         let blocks = MarkdownParser.parse(text)
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 // Its own equatable view: while an answer streams, only the growing last block is built again.
-                MarkdownBlockView(block: block, colorScheme: colorScheme)
+                MarkdownBlockView(block: block, colorScheme: colorScheme, formatsCode: formatsCode, isGrowing: isStreaming && index == blocks.count - 1)
                     .equatable()
                     .overlay(alignment: .topLeading) {
                         if bookmarkedBlocks.contains(index) { BookmarkGlyph().offset(x: -20, y: 4) }
@@ -59,6 +63,8 @@ private struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     /// Part of the comparison: formulas are pictures in the design's text colour and must be drawn again.
     let colorScheme: ColorScheme
+    let formatsCode: Bool
+    let isGrowing: Bool
 
     var body: some View {
         view(for: block)
@@ -83,7 +89,7 @@ private struct MarkdownBlockView: View, Equatable {
                 .padding(.top, level <= 2 ? 6 : 2)
 
         case .code(let language, let code):
-            CodeBlockView(language: language, code: code)
+            CodeBlockView(fence: language, code: code, formats: formatsCode && !isGrowing, isGrowing: isGrowing)
 
         case .list(let items):
             VStack(alignment: .leading, spacing: 6) {
@@ -136,21 +142,60 @@ private struct MarkdownBlockView: View, Equatable {
     }
 }
 
+/// A block of code: coloured, and laid out for its language once it is complete. The header goes back to the code as
+/// the model wrote it; what is shown is what is copied.
 private struct CodeBlockView: View {
-    let language: String
+    let fence: String
     let code: String
+    let formats: Bool
+    let isGrowing: Bool
     @State private var copied = false
+    @State private var showsOriginal = false
 
     var body: some View {
+        let language = CodeLanguage.of(fence: fence, code: code)
+        let formatted = language.map { formats ? CodeFormatter.readable(code, language: $0) : code } ?? code
+        let shown = showsOriginal ? code : formatted
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "code" : language)
+                Text(fence.isEmpty ? language?.label ?? "code" : fence)
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(Theme.textTertiary)
-                Spacer()
+                    // In a narrow window the name gives way, not the buttons.
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if let language, let kind = CodeRunner.kind(of: language) {
+                    // The code as it was written runs; what is shown differs only in its spaces.
+                    Button {
+                        CodeRunner.run(code, language: language)
+                    } label: {
+                        Label(kind.title, systemImage: "play.fill")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isGrowing)
+                    .opacity(isGrowing ? 0.4 : 1)
+                    .padding(.trailing, 10)
+                    .help(kind.help)
+                }
+                if formatted != code {
+                    Button {
+                        showsOriginal.toggle()
+                    } label: {
+                        Label(showsOriginal ? "Formatieren" : "Original", systemImage: showsOriginal ? "text.alignleft" : "arrow.uturn.backward")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 10)
+                    .help(showsOriginal ? "Code mit Einzügen für seine Sprache zeigen" : "Code so zeigen, wie das Modell ihn geschrieben hat")
+                }
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(code, forType: .string)
+                    NSPasteboard.general.setString(shown, forType: .string)
                     copied = true
                     Task {
                         try? await Task.sleep(for: .seconds(1.5))
@@ -160,6 +205,7 @@ private struct CodeBlockView: View {
                     Label(copied ? "Kopiert" : "Kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
+                        .fixedSize()
                 }
                 .buttonStyle(.plain)
             }
@@ -167,11 +213,29 @@ private struct CodeBlockView: View {
             .frame(height: 34)
             .background(Theme.codeHeader)
 
-            ChatCodeView(code: code)
+            ChatCodeView(code: shown, language: language)
         }
         .background(Theme.codeBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border))
+    }
+}
+
+extension CodeRunner.Kind {
+    var title: String {
+        switch self {
+        case .browser: "Im Browser"
+        case .preview: "Vorschau"
+        case .terminal: "Ausführen"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .browser: "Die Seite im Browser zeigen (welcher, steht in den Einstellungen unter „Code-Blöcke“)"
+        case .preview: "Das fertige Dokument in einem neuen Fenster zeigen"
+        case .terminal: "Den Code in einem Terminal-Fenster ausführen, das offen bleibt"
+        }
     }
 }
 

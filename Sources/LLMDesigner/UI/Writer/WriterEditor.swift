@@ -55,6 +55,7 @@ final class WriterEditorController {
     func setAlignment(_ alignment: WriterAlignment) { perform { $0.setAlignment(alignment) } }
     func setCodeLanguage(_ language: CodeLanguage?) { perform { $0.setCodeLanguage(language) } }
     func formatCode() { perform { $0.formatCode() } }
+    func runCode() { perform { $0.runCode() } }
     /// macOS's palette of special characters, symbols and emoji; what is chosen goes in at the caret.
     func showCharacterPalette() { perform { _ in NSApp.orderFrontCharacterPalette(nil) } }
     func setBlock(_ block: WriterBlock, toggle: Bool = true) { perform { $0.setBlock(block, toggle: toggle) } }

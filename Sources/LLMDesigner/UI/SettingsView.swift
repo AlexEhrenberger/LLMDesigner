@@ -97,6 +97,8 @@ struct SettingsView: View {
 
             DrawThingsSettings(center: app.imageGeneration)
 
+            CodeBlockSettings()
+
             ActionSettings()
 
             ActivityLogSettings()
@@ -326,6 +328,41 @@ private struct ActivityLogSettings: View {
             problem = "Nicht gelöscht: \(error.localizedDescription)"
         }
         refresh()
+    }
+}
+
+/// Where the play button of a code block shows HTML, and whether it asks before it runs Python.
+struct CodeBlockSettings: View {
+    @State private var browser = CodeBrowser.chosenID
+    @State private var browsers: [CodeBrowser] = []
+    @State private var standard: String?
+    @State private var asks = CodeRunner.asksBeforePython
+
+    var body: some View {
+        Section {
+            Picker("HTML anzeigen in", selection: $browser) {
+                Text(standard.map { "Standardbrowser (\($0))" } ?? "Standardbrowser").tag(String?.none)
+                ForEach(browsers) { Text($0.name).tag(String?.some($0.id)) }
+                // A library from another Mac may name a browser this one doesn't have.
+                if let browser, !browsers.contains(where: { $0.id == browser }) {
+                    Text("\(browser) (nicht installiert)").tag(String?.some(browser))
+                }
+            }
+            .onChange(of: browser) { _, value in CodeBrowser.chosenID = value }
+            Toggle("Vor dem Ausführen von Python fragen", isOn: $asks)
+                .onChange(of: asks) { _, value in CodeRunner.asksBeforePython = value }
+        } header: {
+            Text("Code-Blöcke")
+        } footer: {
+            Text("Der Play-Knopf über einem Code-Block zeigt HTML im Browser und Markdown in einem eigenen Fenster; Python läuft im Terminal, dessen Fenster danach offen bleibt. Python-Code läuft mit deinen Rechten. Fehlt der gewählte Browser auf diesem Mac, nimmt die App den Standardbrowser.")
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .onAppear {
+            browser = CodeBrowser.chosenID
+            asks = CodeRunner.asksBeforePython
+            browsers = CodeBrowser.installed
+            standard = CodeBrowser.standard?.name
+        }
     }
 }
 

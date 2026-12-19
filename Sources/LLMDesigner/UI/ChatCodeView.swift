@@ -22,15 +22,21 @@ enum CodeTextChange: Equatable {
 ///
 /// One SwiftUI `Text` with many lines costs time that grows with the square of its lines (1000 lines: over 600 ms per
 /// update), and a growing code block is laid out again with every piece the model writes. TextKit lays out only the
-/// appended part.
+/// appended part, and only tokens that changed get their colour again.
 struct ChatCodeView: NSViewRepresentable {
     let code: String
+    var language: CodeLanguage?
 
     static let inset = NSSize(width: 14, height: 14)
 
     final class Coordinator {
         var shown = ""
+        var language: CodeLanguage?
+        var tokens: [CodeToken] = []
     }
+
+    /// Longer code stays in one colour: it is read anew with every piece the model writes.
+    private static let colourLimit = 200_000
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -81,16 +87,41 @@ struct ChatCodeView: NSViewRepresentable {
 
     private func show(_ code: String, in textView: NSTextView, coordinator: Coordinator) {
         guard let storage = textView.textStorage else { return }
-        switch CodeTextChange.between(coordinator.shown, code) {
+        let change = CodeTextChange.between(coordinator.shown, code)
+        guard change != .none || coordinator.language != language else { return }
+        // Text and colours in one edit, so the lines are laid out once.
+        storage.beginEditing()
+        switch change {
         case .none:
-            return
+            break
         case .append(let tail):
             storage.append(NSAttributedString(string: tail, attributes: Self.attributes))
         case .replace(let text):
             storage.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes))
+            coordinator.tokens = []
         }
+        let tokens = language.map { storage.length <= Self.colourLimit ? CodeHighlighter.tokens(in: code, language: $0) : [] } ?? []
+        Self.recolour(storage, from: coordinator.tokens, to: tokens)
+        storage.endEditing()
         coordinator.shown = code
+        coordinator.language = language
+        coordinator.tokens = tokens
         textView.sizeToFit()
+    }
+
+    /// Colours the code from the first token on that is not what it was.
+    static func recolour(_ storage: NSTextStorage, from old: [CodeToken], to new: [CodeToken]) {
+        var same = 0
+        while same < old.count, same < new.count, old[same] == new[same] { same += 1 }
+        guard same < old.count || same < new.count else { return }
+        let start = min(same < old.count ? old[same].range.location : .max, same < new.count ? new[same].range.location : .max)
+        if same < old.count, start < storage.length {
+            storage.addAttribute(.foregroundColor, value: NSColor(Theme.textPrimary), range: NSRange(location: start, length: storage.length - start))
+        }
+        for token in new[same...] where NSMaxRange(token.range) <= storage.length {
+            guard let colour = CodeTheme.dynamicColor(token.kind) else { continue }
+            storage.addAttribute(.foregroundColor, value: colour, range: token.range)
+        }
     }
 
     private static var attributes: [NSAttributedString.Key: Any] {

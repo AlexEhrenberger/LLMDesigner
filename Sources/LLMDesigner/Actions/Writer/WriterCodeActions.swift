@@ -100,7 +100,7 @@ struct WriterCodeInsertAction: WriterTargetedAction {
     static let descriptor = ActionDescriptor(
         id: "writer.code.insert", summary: "Fügt einen Code-Block ein", kind: .write, security: .localWrite,
         input: .object(WriterTargetArgs.schemaProperties.merging(WriterPlacement.properties) { _, new in new }.merging([
-            "language": .string("Sprache, z. B. python oder sql"), "code": .string("Der Code"),
+            "language": .string("Sprache, z. B. python, sql, html oder markdown"), "code": .string("Der Code"),
         ]) { _, new in new }, required: ["code"]),
         output: .freeObject(), example: "llmd writer code insert --doc X --language python --code 'print(1)'"
     )
@@ -136,14 +136,14 @@ struct WriterCodeFormatAction: WriterTargetedAction {
     typealias Args = WriterCodeArgs
     typealias Output = WriterWriteResult
     static let descriptor = ActionDescriptor(
-        id: "writer.code.format", summary: "Formatiert einen Code-Block in Python oder SQL", kind: .write, security: .localWrite,
+        id: "writer.code.format", summary: "Formatiert einen Code-Block in Python, SQL, HTML oder Markdown", kind: .write, security: .localWrite,
         input: .object(Args.reference), output: .freeObject()
     )
     static func target(of args: Args) -> WriterTargetArgs { args.target }
     static func change(_ args: Args, markdown: String, target: WriterTarget, context: ActionContext) async throws -> (text: String, block: Int?) {
         let location = try args.location(in: markdown)
-        guard let block = fenced(location.markdown), let language = CodeLanguage(fence: block.language) ?? CodeSnippet.snippets(in: location.markdown).first?.language else {
-            throw RPCError.invalidTarget("Für diesen Code ist keine Sprache gewählt. Python und SQL lassen sich formatieren.")
+        guard let block = fenced(location.markdown), let language = CodeLanguage.of(fence: block.language, code: block.code) else {
+            throw RPCError.invalidTarget("Für diesen Code ist keine Sprache gewählt. Python, SQL, HTML und Markdown lassen sich formatieren.")
         }
         let formatted = CodeFormatter.format(block.code, language: language)
         return (location.replacing(with: "\(block.fence)\(block.language)\n\(formatted)\n\(block.fence)", in: markdown), location.block)

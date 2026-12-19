@@ -1,6 +1,6 @@
 import AppKit
 
-enum CodeTokenKind: Sendable {
+enum CodeTokenKind: CaseIterable, Sendable {
     case plain, keyword, constant, builtin, type, function, string, number, comment, decorator, name
 
     /// Whether the kind gets a colour of its own.
@@ -21,10 +21,17 @@ enum CodeTheme {
     }
 
     /// The colour for the app's own views, which follows the design.
-    static func dynamicColor(_ kind: CodeTokenKind) -> NSColor? {
-        guard let dark = color(kind, light: false), let light = color(kind, light: true) else { return nil }
-        return NSColor(name: nil) { Theme.isLight($0) ? light : dark }
-    }
+    static func dynamicColor(_ kind: CodeTokenKind) -> NSColor? { dynamicColors[kind] }
+
+    /// Made once: a block has thousands of tokens, and runs with the same colour object are one run for the layout.
+    private static let dynamicColors: [CodeTokenKind: NSColor] = {
+        var colors: [CodeTokenKind: NSColor] = [:]
+        for kind in CodeTokenKind.allCases {
+            guard let dark = color(kind, light: false), let light = color(kind, light: true) else { continue }
+            colors[kind] = NSColor(name: nil) { Theme.isLight($0) ? light : dark }
+        }
+        return colors
+    }()
 
     static func hex(_ kind: CodeTokenKind, light: Bool) -> UInt32? {
         switch (kind, light) {
@@ -53,10 +60,16 @@ enum CodeTheme {
 /// words); it doesn't parse them, so incomplete code is coloured as far as it goes.
 enum CodeHighlighter {
     static func tokens(in code: String, language: CodeLanguage) -> [CodeToken] {
+        if language == .html || language == .markdown {
+            var scanner = MarkupScanner(units: Array(code.utf16))
+            if language == .html { scanner.html() } else { scanner.markdown() }
+            return scanner.tokens
+        }
         var scanner = Scanner(units: Array(code.utf16))
         switch language {
         case .python: scanner.python()
         case .sql: scanner.sql()
+        case .html, .markdown: break
         }
         return scanner.tokens
     }

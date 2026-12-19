@@ -1,9 +1,9 @@
 import Foundation
 
-/// The programming languages Writer Studio and Presenter Studio know in code blocks: they are coloured, indented
-/// and formatted for their language, and their code can be shown as a flow chart in the content analysis.
+/// The languages the app knows in code blocks, in the chat as in Writer Studio and Presenter Studio: they are coloured,
+/// indented and formatted for their language. Python and SQL can also be shown as a flow chart in the content analysis.
 enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
-    case python, sql
+    case python, sql, html, markdown
 
     var id: String { rawValue }
 
@@ -11,14 +11,24 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .python: "Python"
         case .sql: "SQL"
+        case .html: "HTML"
+        case .markdown: "Markdown"
         }
     }
 
     /// What the code block's fence says in Markdown: ```` ```python ````.
     var fence: String { rawValue }
 
-    /// One level of indentation.
-    var indent: String { "    " }
+    /// One level of indentation: four spaces in Python and SQL, two in HTML and Markdown, as their formatters have it.
+    var indent: String {
+        switch self {
+        case .python, .sql: "    "
+        case .html, .markdown: "  "
+        }
+    }
+
+    /// Whether the code has steps that can be drawn as a flow chart.
+    var hasFlowcharts: Bool { self == .python || self == .sql }
 
     /// The language a fence's name stands for: `python`, `py`, `sql`, `postgresql`, …
     init?(fence name: String) {
@@ -28,13 +38,23 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
         case "python", "py", "python3", "py3", "ipython", "pycon": self = .python
         case "sql", "mysql", "postgres", "postgresql", "pgsql", "plpgsql", "sqlite", "tsql", "plsql", "mariadb", "sparksql", "hiveql", "bigquery":
             self = .sql
+        case "html", "htm", "html5", "xhtml", "svg": self = .html
+        case "markdown", "md", "mdown", "mkd", "commonmark", "gfm": self = .markdown
         default: return nil
         }
     }
 
-    /// A guess for code without a language: only when the code clearly is one (a statement of SQL, a `def` or an
-    /// `import` of Python).
+    /// The language of a block: what its fence says, or a guess when the fence says nothing.
+    static func of(fence: String, code: String) -> CodeLanguage? {
+        if !fence.isEmpty { return CodeLanguage(fence: fence) }
+        // The beginning tells; a growing block is asked again with every piece.
+        return detect(code.utf16.count > 4000 ? String(code.prefix(4000)) : code)
+    }
+
+    /// A guess for code without a language: only when the code clearly is one (a tag of HTML, a statement of SQL, a
+    /// `def` or an `import` of Python, several kinds of Markdown's markup).
     static func detect(_ code: String) -> CodeLanguage? {
+        if looksLikeHTML(code) { return .html }
         let lines = code.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("--") }
@@ -61,6 +81,21 @@ enum CodeLanguage: String, CaseIterable, Identifiable, Sendable {
         if signals.count >= 1, lines.contains(where: { $0.hasSuffix(":") || $0.hasPrefix("import ") || $0.hasPrefix("from ") || $0.hasPrefix("print(") }) {
             return .python
         }
-        return nil
+        return looksLikeMarkdown(code) ? .markdown : nil
+    }
+
+    private static func looksLikeHTML(_ code: String) -> Bool {
+        let start = code.drop { $0.isWhitespace }
+        guard start.first == "<" else { return false }
+        if start.hasPrefix("<!--") { return code.contains("</") }
+        if start.prefix(14).lowercased() == "<!doctype html" { return true }
+        let name = start.dropFirst().prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }.lowercased()
+        return HTMLTags.known.contains(name) && start.contains(">")
+    }
+
+    /// Two kinds of markup that other languages don't have. A `#` line or a `-` line alone is also a comment or YAML.
+    private static func looksLikeMarkdown(_ code: String) -> Bool {
+        let patterns = [#"(?m)^#{2,6} \S"#, #"\*\*[^*\s][^*\n]*\*\*"#, #"\[[^\]\n]+\]\([^)\s]+\)"#, #"(?m)^\|?\s*:?-{3,}:?\s*\|"#]
+        return patterns.filter { code.range(of: $0, options: .regularExpression) != nil }.count >= 2
     }
 }
