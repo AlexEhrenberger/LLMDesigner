@@ -122,6 +122,8 @@ final class AppModel {
         static let webReaderFallback = "webReaderFallback"
         static let conversationFloats = "conversationFloats"
         static let thinkingDefault = "thinkingDefault"
+        static let defaultChatTools = "defaultChatTools"
+        static let defaultAnswerStyle = "defaultAnswerStyle"
         static let conversationPause = "conversationPause"
         static let memoryDefault = "memoryDefault"
         static let contextDefault = "contextDefault"
@@ -286,11 +288,24 @@ final class AppModel {
     var webReaderFallback: Bool {
         didSet { settings.set(webReaderFallback, forKey: Keys.webReaderFallback) }
     }
-    /// Globe and W buttons in the composer of a chat that doesn't exist yet.
-    private var newChatWebSearch = false
-    private var newChatActionGroups: [String] = []
-    private var newChatActionApproval: ChatToolApproval?
-    private var newChatWikipedia = false
+    /// Tools and answer style of a chat that doesn't exist yet; they begin as the settings say.
+    private var newChatTools: ChatToolSettings
+    private var newChatAnswerStyle: ChatAnswerStyle
+    /// What new chats start with (settings, "Neue Chats").
+    var defaultChatTools: ChatToolSettings {
+        didSet {
+            settings.setCodable(defaultChatTools, forKey: Keys.defaultChatTools)
+            if newChatTools == oldValue { newChatTools = defaultChatTools }
+        }
+    }
+    var defaultAnswerStyle: ChatAnswerStyle {
+        didSet {
+            settings.setCodable(defaultAnswerStyle, forKey: Keys.defaultAnswerStyle)
+            if newChatAnswerStyle == oldValue { newChatAnswerStyle = defaultAnswerStyle }
+        }
+    }
+    /// Background colour of a chat that doesn't exist yet.
+    private var newChatColor: FolderColor?
     /// What the chat that is being started is linked with.
     var newChatLinks: [ChatLink] = []
     /// The Grounding chosen in each composer, for the next question only.
@@ -850,6 +865,12 @@ final class AppModel {
         conversationFloats = defaults.object(forKey: Keys.conversationFloats) as? Bool ?? true
         preferredModelId = defaults.string(forKey: Keys.preferredModel(of: provider)) ?? provider.defaultModel
         newChatThinking = defaults.bool(forKey: Keys.thinkingDefault)
+        let tools = defaults.codable(ChatToolSettings.self, forKey: Keys.defaultChatTools) ?? ChatToolSettings()
+        let style = defaults.codable(ChatAnswerStyle.self, forKey: Keys.defaultAnswerStyle) ?? ChatAnswerStyle()
+        defaultChatTools = tools
+        newChatTools = tools
+        defaultAnswerStyle = style
+        newChatAnswerStyle = style
         newChatMemory = defaults.string(forKey: Keys.memoryDefault).map(MemoryLevel.init(stored:)) ?? .off
         newChatContextLength = (defaults.object(forKey: Keys.contextDefault) as? Int).flatMap { ContextChoice.lengths.contains($0) ? $0 : nil }
             ?? ContextChoice.defaultLength
@@ -1026,13 +1047,15 @@ final class AppModel {
     func isGenerating(_ chatID: Chat.ID) -> Bool { streamingMessageIDs[chatID] != nil }
     func liveAnswer(_ messageID: ChatMessage.ID) -> LiveAnswer? { liveAnswers[messageID] }
 
-    /// Whether the web search is switched on for the selected chat (or the new one being written).
-    var isWebSearchOn: Bool {
-        selectedChat.map { $0.webSearch == true } ?? newChatWebSearch
+    /// The background colour of the selected chat (or the new one being written).
+    var activeChatColor: FolderColor? {
+        guard let chat = selectedChat else { return newChatColor }
+        return chat.color
     }
 
-    var isWikipediaOn: Bool {
-        selectedChat.map { $0.wikipediaSearch == true } ?? newChatWikipedia
+    func setChatColor(_ color: FolderColor?) {
+        guard let id = selectedChatID else { return newChatColor = color }
+        updateChat(id) { $0.color = color }
     }
 
     var isThinkingOn: Bool {
@@ -1042,26 +1065,36 @@ final class AppModel {
     /// Web and Wikipedia search need a model that can call tools.
     var canUseLookupTools: Bool { currentModel?.acceptsTools ?? false }
 
-    func toggleWebSearch() {
-        guard selectedIndex != nil else { return newChatWebSearch.toggle() }
-        toggleChatFlag(\.webSearch)
+    /// Takes the model's own web and Wikipedia search away from a chat that still has it: from before Grounding, from the
+    /// search bar or from a program.
+    func turnOffLookups(_ chatID: Chat.ID) {
+        updateChat(chatID) { chat in
+            chat.webSearch = nil
+            chat.wikipediaSearch = nil
+        }
     }
 
     // The composer's menu of tool groups: for the selected chat, or the next one.
 
-    var activeActionGroups: [String] { selectedChat.map { $0.actionGroups ?? [] } ?? newChatActionGroups }
-    var activeActionApproval: ChatToolApproval { selectedChat.map { $0.actionApproval ?? .ask } ?? newChatActionApproval ?? .ask }
+    /// The tools of the selected chat, or of the next one, as the person set them.
+    var activeTools: ChatToolSettings { selectedChat?.tools ?? newChatTools }
 
-    func toggleActionGroup(_ group: String) {
-        var groups = activeActionGroups
-        if let position = groups.firstIndex(of: group) { groups.remove(at: position) } else { groups.append(group) }
-        guard let id = selectedChatID else { return newChatActionGroups = groups }
-        updateChat(id) { $0.actionGroups = groups.isEmpty ? nil : groups }
+    /// The same as they count now: AUTO rests while the model answers from outside this Mac.
+    var effectiveTools: ChatToolSettings { activeTools.effective(isRemote: financeLocked) }
+
+    func setTools(_ tools: ChatToolSettings) {
+        // The menu doesn't offer it; this is for whatever else may call.
+        guard tools.mode != .auto || !financeLocked else { return }
+        guard let id = selectedChatID else { return newChatTools = tools }
+        updateChat(id) { $0.tools = tools }
     }
 
-    func setActionApproval(_ approval: ChatToolApproval) {
-        guard let id = selectedChatID else { return newChatActionApproval = approval == .ask ? nil : approval }
-        updateChat(id) { $0.actionApproval = approval == .ask ? nil : approval }
+    /// Length, structure and language of the answers: for the selected chat, or the next one.
+    var activeAnswerStyle: ChatAnswerStyle { selectedChat.map { $0.answerStyle ?? ChatAnswerStyle() } ?? newChatAnswerStyle }
+
+    func setAnswerStyle(_ style: ChatAnswerStyle) {
+        guard let id = selectedChatID else { return newChatAnswerStyle = style }
+        updateChat(id) { $0.answerStyle = style.orNil }
     }
 
     /// Changes a chat's settings and saves it.
@@ -1069,11 +1102,6 @@ final class AppModel {
         guard let index = index(of: id) else { return }
         change(&chats[index])
         store.save(chats[index])
-    }
-
-    func toggleWikipedia() {
-        guard selectedIndex != nil else { return newChatWikipedia.toggle() }
-        toggleChatFlag(\.wikipediaSearch)
     }
 
     /// The thinking switch new chats start with: the last choice, in the main window or the mini chat.
@@ -1241,10 +1269,9 @@ final class AppModel {
         selectedChatID = nil
         homeOpen = false
         editingMessageID = nil
-        newChatWebSearch = false
-        newChatWikipedia = false
-        newChatActionGroups = []
-        newChatActionApproval = nil
+        newChatColor = nil
+        newChatTools = defaultChatTools
+        newChatAnswerStyle = defaultAnswerStyle
         newChatLinks = []
         draftGroundings[newChatDraftKey] = nil
         newChatThinking = settings.bool(forKey: Keys.thinkingDefault)
@@ -1365,10 +1392,9 @@ final class AppModel {
     func makeNewChat(title: String, modelId: String) -> Chat {
         var chat = Chat(title: title, modelId: modelId)
         chat.hasCustomTitle = false
-        if newChatWebSearch { chat.webSearch = true }
-        if newChatWikipedia { chat.wikipediaSearch = true }
-        if !newChatActionGroups.isEmpty { chat.actionGroups = newChatActionGroups }
-        chat.actionApproval = newChatActionApproval
+        chat.color = newChatColor
+        if newChatTools != ChatToolSettings() { chat.tools = newChatTools }
+        chat.answerStyle = newChatAnswerStyle.orNil
         if !newChatLinks.isEmpty { chat.links = newChatLinks }
         if newChatThinking { chat.thinking = true }
         if let personaID = newChatPersonaID, persona(personaID) != nil {
@@ -1386,10 +1412,9 @@ final class AppModel {
 
     /// The choices went with a chat; the next one starts without them.
     func clearNewChatOptions() {
-        newChatWebSearch = false
-        newChatWikipedia = false
-        newChatActionGroups = []
-        newChatActionApproval = nil
+        newChatColor = nil
+        newChatTools = defaultChatTools
+        newChatAnswerStyle = defaultAnswerStyle
         newChatLinks = []
         newChatSkillIDs = []
         newChatPersonaID = nil
@@ -1551,15 +1576,14 @@ final class AppModel {
         let fileTools = canCallTools ? PersonaFileTools(persona: persona(of: chats[index]), documents: shortenedDocuments(of: chats[index])) : nil
         // A turn that an action started runs without action tools (see `startTurn` in ChatActions).
         let actionTools = canCallTools && !chatsBeingAskedByActions.contains(chatID)
-            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index], linked: linkedItems(of: chats[index]), excludingFinance: client.provider.sendsDataAway) } : nil
+            ? actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chats[index], linked: linkedItems(of: chats[index]), isRemote: client.provider.sendsDataAway) } : nil
         if actionTools != nil {
             prepareActionRun(for: chats[index])
             // The registry shuts FinanceStudio for this run as long as this answer goes to CometAPI, also if the
             // source is switched while it is being written.
             actionRegistry?.runState(id: chatID.uuidString, channel: .chat).modelIsRemote = client.provider.sendsDataAway
         }
-        let offeredTools = WebTools.definitions(for: sources) + (fileTools?.definitions ?? []) + (actionTools?.definitions ?? [])
-        let tools = offeredTools.isEmpty ? nil : offeredTools
+        let lookupTools = WebTools.definitions(for: sources) + (fileTools?.definitions ?? [])
         let maxRounds = actionTools == nil ? WebTools.maxRounds : ChatActionTools.maxRounds
         let maxCalls = actionTools == nil ? WebTools.maxCallsPerRound : ChatActionTools.maxCallsPerRound
         // The strong memory sorts the question first; the moments it recalls go with the question (see
@@ -1585,6 +1609,7 @@ final class AppModel {
         )
         // The answer will be read aloud: short, spoken sentences without Markdown.
         let spokenNote = spoken ? [ConversationSession.systemHint] : []
+        let styleNote = chat.answerStyle?.note(isSpoken: spoken)
 
         // Search results must leave room for the chat and the answer (roughly 3–4 characters per token).
         let contextTokens = contextLength(of: chats[index])
@@ -1608,6 +1633,9 @@ final class AppModel {
                                          stop: { [weak self] in self?.stopGeneration(in: chatID) },
                                          open: { [weak self] in self?.selectChat(chatID) }) { [weak self] in
             var conversation = payload
+            // In AUTO the model can fetch further modules while it works; the next round then has their tools.
+            var actionTools = actionTools
+            var offeredTools = lookupTools + (actionTools?.definitions ?? [])
             let started = Date()
             var firstToken: Date?
             // Text of finished rounds; a round ends when the model calls tools.
@@ -1688,11 +1716,13 @@ final class AppModel {
                     notes.append(found)
                     resultBudget -= found.count
                 }
+                // Last, so nothing stands between it and the question: what comes last weighs most with small models.
+                if let styleNote { notes.append(styleNote) }
                 conversation = ChatPayloadBuilder.adding(notes: notes, toNewestOf: conversation)
                 try Task.checkCancellation()
                 for round in 0... {
                     // The last round goes without tools, so the model answers with what it found so far.
-                    let offered = round < maxRounds ? tools : nil
+                    let offered = round < maxRounds && !offeredTools.isEmpty ? offeredTools : nil
                     let stream = client.streamChat(
                         model: modelId, messages: conversation, temperature: temperature, tools: offered, thinking: thinking
                     )
@@ -1724,7 +1754,7 @@ final class AppModel {
                     if let error = outcome.error { throw error }
 
                     let roundText = closeRound()
-                    if offered == nil, tools != nil {
+                    if offered == nil, !offeredTools.isEmpty {
                         // Out of rounds: drop a call written as text and say how to go on.
                         let notice = WebTools.limitNotice(rounds: maxRounds)
                         let kept: String
@@ -1748,6 +1778,12 @@ final class AppModel {
                             output = WebTools.skippedOutput
                         } else if resultBudget < 800 {
                             output = WebTools.budgetExhaustedOutput
+                        } else if let loaded = actionTools?.loadingModule(for: call) {
+                            output = loaded.answer
+                            if let more = loaded.tools {
+                                actionTools = more
+                                offeredTools = lookupTools + more.definitions
+                            }
                         } else {
                             output = await self?.runTool(
                                 call, chatID: chatID, messageID: messageID, sources: sources, fileTools: fileTools, actionTools: actionTools,
@@ -1958,7 +1994,11 @@ final class AppModel {
         chat.wikipediaSearch = source.wikipediaSearch
         chat.actionGroups = source.actionGroups
         chat.actionApproval = source.actionApproval
+        chat.actionMode = source.actionMode
+        chat.actionRights = source.actionRights
+        chat.answerStyle = source.answerStyle
         chat.links = source.links
+        chat.color = source.color
         chat.thinking = source.thinking
         chat.folderID = source.folderID
         chat.skillIDs = source.skillIDs

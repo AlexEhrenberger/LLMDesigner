@@ -127,6 +127,8 @@ extension AppModel {
             var chat = Chat(title: Self.title(for: text.isEmpty ? documents.first.map { ($0.name as NSString).deletingPathExtension } ?? text : text), modelId: modelId)
             chat.hasCustomTitle = false
             if miniChat.newChatThinking { chat.thinking = true }
+            // Tools stay off here: the mini chat doesn't show them, and a chat must not act unseen.
+            chat.answerStyle = defaultAnswerStyle.orNil
             // As in the main window: the chosen context length with LM Studio, Kapitsa's own otherwise.
             chat.contextLength = provider.loadsModels ? newChatContextLength : nil
             insert(chat)

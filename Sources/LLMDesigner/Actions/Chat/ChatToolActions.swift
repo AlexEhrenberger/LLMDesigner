@@ -4,6 +4,7 @@ import LLMDProtocol
 extension ActionRegistry {
     func registerChatToolActions() {
         register(ChatToolsListAction.self)
+        register(ChatToolsModeAction.self)
         register(ChatToolsEnableAction.self)
         register(ChatToolsDisableAction.self)
         register(ChatToolsApprovalAction.self)
@@ -95,6 +96,23 @@ enum ChatToolGroups {
     ]
 
     static func isKnown(_ group: String) -> Bool { members[group] != nil }
+
+    /// The studio's own group of an action (`writer.citation.insert` is in Citation's group too, but is found first here).
+    static func group(of actionID: String) -> String? {
+        labels.map(\.id).first { members[$0]?.contains(actionID) == true }
+    }
+
+    /// Which kinds of action a group has at all.
+    @MainActor
+    static func kinds(of group: String, in registry: ActionRegistry) -> Set<ActionKind> {
+        Set((members[group] ?? []).compactMap { registry.descriptor($0)?.kind })
+    }
+
+    /// Name and description of a label ("Writer: Dokumente").
+    static func parts(of label: String) -> (name: String, detail: String) {
+        guard let colon = label.range(of: ": ") else { return (label, "") }
+        return (String(label[..<colon.lowerBound]), String(label[colon.upperBound...]))
+    }
 }
 
 /// Foreign material for a model comes in a frame with a name it can't guess. That is only a help for the model; what
@@ -119,22 +137,61 @@ struct ChatActionTools {
     let registry: ActionRegistry
     let chatID: Chat.ID
     let actions: [ActionDescriptor]
-    /// What the person linked with the chat, and the tools it has only for that.
+    /// What the person linked with the chat.
     let linked: [LinkedItem]
-    let onlyForLinks: Set<String>
+    /// The answer comes from outside this Mac: FinanceStudio's and the inbox's tools aren't even offered, and AUTO rests.
+    let isRemote: Bool
+    let isAuto: Bool
+    /// AUTO: the groups the model has so far; it can fetch the others.
+    let loaded: [String]
 
-    /// `excludingFinance`: the model answers from outside this Mac, so FinanceStudio's tools aren't even offered.
-    init?(registry: ActionRegistry, chat: Chat, linked: [LinkedItem] = [], excludingFinance: Bool = false) {
-        let chosen = Set((chat.actionGroups ?? []).flatMap { ChatToolGroups.members[$0] ?? [] })
-        let forLinks = ChatLinkTools.actions(for: linked)
-        let wanted = chosen.union(forLinks)
-        guard !wanted.isEmpty else { return nil }
-        self.linked = linked
-        onlyForLinks = forLinks.subtracting(chosen)
+    init?(registry: ActionRegistry, chat: Chat, linked: [LinkedItem] = [], isRemote: Bool = false) {
+        let tools = chat.tools.effective(isRemote: isRemote)
+        self.init(registry: registry, chatID: chat.id, tools: tools, linked: linked, isRemote: isRemote, loaded: tools.mode == .auto ? chat.autoToolGroups : [])
+    }
+
+    private init?(registry: ActionRegistry, chatID: Chat.ID, tools: ChatToolSettings, linked: [LinkedItem], isRemote: Bool, loaded: [String]) {
         self.registry = registry
-        chatID = chat.id
-        actions = registry.descriptors.filter { wanted.contains($0.id) && !(excludingFinance && FinanceFirewall.isLockedAction($0.id)) }
-        guard !actions.isEmpty else { return nil }
+        self.chatID = chatID
+        self.linked = linked
+        self.isRemote = isRemote
+        self.loaded = loaded
+        isAuto = tools.mode == .auto
+        let forLinks = ChatLinkTools.actions(for: linked)
+        let auto = tools.mode == .auto ? Set(loaded.flatMap { ChatToolGroups.members[$0] ?? [] }) : nil
+        actions = registry.descriptors.filter { action in
+            guard !(isRemote && FinanceFirewall.isLockedAction(action.id)) else { return false }
+            return forLinks.contains(action.id) || (auto?.contains(action.id) ?? tools.allows(action))
+        }
+        guard isAuto || !actions.isEmpty else { return nil }
+    }
+
+    // MARK: AUTO fetches what is missing
+
+    static let loadName = "modul_laden"
+
+    private var missing: [(id: String, label: String)] {
+        isAuto ? ChatToolGroups.labels.filter { !loaded.contains($0.id) } : []
+    }
+
+    private var loadDefinition: ToolDefinition? {
+        guard !missing.isEmpty else { return nil }
+        let list = missing.map { "\($0.id) = \($0.label)" }.joined(separator: "; ")
+        let schema = JSONSchema.object(["modul": .choice(missing.map(\.id), "Modul")], required: ["modul"])
+        return ToolDefinition(name: Self.loadName, description: "Holt die Werkzeuge eines weiteren Moduls der App, wenn die vorhandenen nicht reichen. \(list)",
+                              schema: (try? JSONValue.encoding(schema)) ?? .object([:]))
+    }
+
+    /// If the call asks for a module: what the model hears, and the tools from the next round on. Nil for any other call.
+    func loadingModule(for call: ToolCall) -> (answer: String, tools: ChatActionTools?)? {
+        guard isAuto, call.function.name == Self.loadName else { return nil }
+        let name = (try? JSONValue.parse(call.function.arguments))?["modul"]?.stringValue ?? ""
+        if loaded.contains(name) { return ("Die Werkzeuge von \(name) hast du schon.", nil) }
+        guard ChatToolGroups.isKnown(name) else {
+            return ("Fehler: Das Modul „\(name)“ gibt es nicht. Vorhanden: \(missing.map(\.id).joined(separator: ", ")).", nil)
+        }
+        let more = ChatActionTools(registry: registry, chatID: chatID, tools: ChatToolSettings(mode: .auto), linked: linked, isRemote: isRemote, loaded: loaded + [name])
+        return ("Die Werkzeuge von \(name) stehen dir jetzt zur Verfügung. Benutze sie für den Auftrag.", more)
     }
 
     static func toolName(_ actionID: String) -> String { actionID.replacingOccurrences(of: ".", with: "_") }
@@ -157,7 +214,7 @@ struct ChatActionTools {
         actions.map { action in
             let schema = compact(action)
             return ToolDefinition(name: Self.toolName(action.id), description: action.summary, schema: (try? JSONValue.encoding(schema)) ?? .object([:]))
-        }
+        } + [loadDefinition].compactMap { $0 }
     }
 
     var systemHint: String {
@@ -168,7 +225,7 @@ struct ChatActionTools {
     private var toolHint: String {
         """
         Du kannst in dieser App handeln: Die Werkzeuge lesen und ändern Dokumente, Folien, Quellen und Romanwelten. Lies erst, was du ändern willst. Ändere nur, was die Person verlangt hat. \
-        Wird etwas abgelehnt, versuche es nicht auf anderem Weg, sondern sage es der Person.
+        Wird etwas abgelehnt, versuche es nicht auf anderem Weg, sondern sage es der Person.\(missing.isEmpty ? "" : " Fehlt dir für den Auftrag ein Werkzeug, hole das Modul zuerst mit \(Self.loadName).")
         \(ForeignFrame.hint)
         """
     }
@@ -187,9 +244,18 @@ struct ChatActionTools {
             return (step, "Fehler: Die Parameter sind kein gültiges JSON.")
         }
         step.section = (args["doc"] ?? args["deck"] ?? args["world"] ?? args["source"] ?? args["note"] ?? args["research"])?.stringValue.map(app.titleOfReference)
-        // A tool the chat has only for its links doesn't reach anything else.
-        if onlyForLinks.contains(action.id), !app.linksCover(action.id, args: args, chatID: chatID) {
+        // The chat's settings as they are now, not as they were when the answer began: what the person takes away while
+        // it is written counts at once. What is linked stays within reach; a tool the chat has only for its links
+        // doesn't reach anything else.
+        let state = registry.runState(id: chatID.uuidString, channel: .chat)
+        let tools = (app.chat(chatID)?.tools ?? ChatToolSettings()).effective(isRemote: isRemote || app.financeLocked || state.modelIsRemote)
+        state.chatTools = tools
+        if !tools.allows(action), !app.linksCover(action.id, args: args, chatID: chatID) {
             step.status = .failed
+            guard !linked.isEmpty else {
+                step.error = "Nicht erlaubt"
+                return (step, "Nicht ausgeführt: Die Person hat diesem Chat „\(action.id)“ nicht erlaubt. Versuche es nicht auf anderem Weg, sondern sage es ihr.")
+            }
             step.error = "Nicht verknüpft"
             let names = linked.map { "„\($0.title)“ (\($0.link.kind.parameter): \($0.link.id.uuidString))" }.joined(separator: ", ")
             return (step, "Nicht ausgeführt: In diesem Chat ist nur Verknüpftes erreichbar: \(names). Gib die ID als Parameter an. Anderes muss die Person erst verknüpfen.")
@@ -219,7 +285,7 @@ extension AppModel {
     func prepareActionRun(for chat: Chat) {
         guard let registry = actionRegistry else { return }
         let state = registry.runState(id: chat.id.uuidString, channel: .chat)
-        state.approval = chat.actionApproval ?? .ask
+        state.chatTools = chat.tools.effective(isRemote: financeLocked)
         let steps = chat.messages.flatMap { $0.toolSteps ?? [] }.filter { $0.status == .done }
         if steps.contains(where: { $0.kind.isFile }) || chat.memory == .on { state.markSensitive() }
         if steps.contains(where: { $0.kind == .search || $0.kind.readsPage || $0.kind == .wikiSearch }) { state.markUntrusted() }
@@ -255,7 +321,9 @@ private let chatProperty: [String: JSONSchema] = ["chat": .string("Chat (ID oder
 
 struct ChatToolsListAction: LLMDAction {
     struct Output: Encodable, Sendable {
+        var mode: String
         var groups: [String]
+        var rights: [String: [String]]
         var available: [String]
         var approval: String
         var lookups: [String]
@@ -267,18 +335,53 @@ struct ChatToolsListAction: LLMDAction {
     )
     static func run(_ args: ChatRefArgs, context: ActionContext) async throws -> Output {
         let chat = try context.app.actionChat(args.chat)
-        let tools = ChatActionTools(registry: context.registry, chat: chat, linked: context.app.linkedItems(of: chat), excludingFinance: context.app.financeLocked)?.actions.map(\.id) ?? []
+        let tools = ChatActionTools(registry: context.registry, chat: chat, linked: context.app.linkedItems(of: chat), isRemote: context.app.financeLocked)?.actions.map(\.id) ?? []
         var lookups: [String] = []
         if chat.webSearch == true { lookups.append("web") }
         if chat.wikipediaSearch == true { lookups.append("wikipedia") }
         if context.app.persona(of: chat)?.files?.isEmpty == false { lookups.append("persona-dateien") }
-        return Output(groups: chat.actionGroups ?? [], available: ChatToolGroups.labels.map(\.id), approval: (chat.actionApproval ?? .ask).rawValue, lookups: lookups, tools: tools)
+        let settings = chat.tools.effective(isRemote: context.app.financeLocked)
+        let rights = Dictionary(uniqueKeysWithValues: settings.groups.map { group in (group, ActionKind.allCases.filter(settings.kinds(of: group).contains).map(\.rawValue)) })
+        return Output(mode: settings.mode.rawValue, groups: settings.groups, rights: rights, available: ChatToolGroups.labels.map(\.id), approval: (chat.actionApproval ?? .ask).rawValue, lookups: lookups, tools: tools)
     }
 }
 
 struct ChatToolsGroupArgs: Decodable, Sendable {
     var chat: String
     var groups: [String]
+    var rights: [ActionKind]?
+}
+
+struct ChatToolsModeAction: LLMDAction {
+    struct Args: Decodable, Sendable {
+        var chat: String
+        var mode: ChatToolMode
+    }
+    static let descriptor = ActionDescriptor(
+        id: "chat.tools.mode", summary: "Stellt die Werkzeuge eines Chats auf auto (darf alles), selective (nur die freigegebenen Gruppen) oder off", kind: .write, security: .localWrite,
+        input: .object(chatProperty.merging(["mode": .choice(ChatToolMode.allCases.map(\.rawValue), "auto, selective oder off")]) { _, new in new }, required: ["chat", "mode"]),
+        output: .freeObject(), example: "llmd chat tools mode --chat X --mode off"
+    )
+    static func preflight(_ args: Args, context: ActionContext) throws -> ActionPreflight {
+        try context.requireThePerson("Die Werkzeuge eines Chats")
+        let chat = try context.app.actionChat(args.chat)
+        var check = ActionPreflight(target: chat.title, detail: args.mode.label)
+        if args.mode == .auto {
+            guard !context.app.financeLocked else { throw RPCError.denied(ChatToolSettings.remoteReason) }
+            check.needsConsent = "Der Chat darf danach in allen Modulen lesen, schreiben und löschen, ohne zu fragen."
+        }
+        if args.mode == .selective, chat.tools.groups.isEmpty {
+            throw RPCError.invalidParams("Für diesen Chat ist keine Gruppe freigegeben. Gib sie mit chat.tools.enable frei.")
+        }
+        return check
+    }
+    static func run(_ args: Args, context: ActionContext) async throws -> OKOutput {
+        let chat = try context.app.actionChat(args.chat)
+        // The source may have changed while the question was open.
+        guard args.mode != .auto || !context.app.financeLocked else { throw RPCError.denied(ChatToolSettings.remoteReason) }
+        context.app.updateChat(chat.id) { $0.tools.mode = args.mode }
+        return OKOutput(id: chat.id.uuidString)
+    }
 }
 
 @MainActor
@@ -291,7 +394,8 @@ private func checkGroups(_ groups: [String]) throws {
 struct ChatToolsEnableAction: LLMDAction {
     static let descriptor = ActionDescriptor(
         id: "chat.tools.enable", summary: "Schaltet Werkzeuggruppen für einen Chat ein", kind: .write, security: .localWrite,
-        input: .object(chatProperty.merging(["groups": .array(of: .string(), "Gruppen, z. B. writer.core")]) { _, new in new }, required: ["chat", "groups"]),
+        input: .object(chatProperty.merging(["groups": .array(of: .string(), "Gruppen, z. B. writer.core"),
+                                             "rights": .array(of: .choice(ActionKind.allCases.map(\.rawValue)), "Was der Chat dort darf: read, write, destructive (Standard: alles)")]) { _, new in new }, required: ["chat", "groups"]),
         output: .freeObject(), example: #"llmd chat tools enable --chat X --groups '["writer.core"]'"#
     )
     static func preflight(_ args: ChatToolsGroupArgs, context: ActionContext) throws -> ActionPreflight {
@@ -304,9 +408,14 @@ struct ChatToolsEnableAction: LLMDAction {
     static func run(_ args: ChatToolsGroupArgs, context: ActionContext) async throws -> OKOutput {
         let chat = try context.app.actionChat(args.chat)
         context.app.updateChat(chat.id) { chat in
-            var groups = chat.actionGroups ?? []
-            for group in args.groups where !groups.contains(group) { groups.append(group) }
-            chat.actionGroups = groups
+            var tools = chat.tools
+            // What was kept from before AUTO or AUS doesn't come back unasked.
+            if tools.mode != .selective { tools = ChatToolSettings(mode: .selective, approval: tools.approval) }
+            for group in args.groups {
+                if !tools.groups.contains(group) { tools.groups.append(group) }
+                tools.rights[group] = args.rights.map { rights in ActionKind.allCases.filter(rights.contains) }
+            }
+            chat.tools = tools
         }
         return OKOutput(id: chat.id.uuidString)
     }
@@ -324,8 +433,9 @@ struct ChatToolsDisableAction: LLMDAction {
     static func run(_ args: ChatToolsGroupArgs, context: ActionContext) async throws -> OKOutput {
         let chat = try context.app.actionChat(args.chat)
         context.app.updateChat(chat.id) { chat in
-            let groups = (chat.actionGroups ?? []).filter { !args.groups.contains($0) }
-            chat.actionGroups = groups.isEmpty ? nil : groups
+            chat.tools.groups.removeAll(where: args.groups.contains)
+            for group in args.groups { chat.tools.rights[group] = nil }
+            if chat.tools.groups.isEmpty, chat.tools.mode == .selective { chat.tools.mode = .off }
         }
         return OKOutput(id: chat.id.uuidString)
     }

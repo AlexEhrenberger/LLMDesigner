@@ -95,6 +95,8 @@ struct SettingsView: View {
                     .foregroundStyle(Theme.textTertiary)
             }
 
+            NewChatSettings()
+
             DrawThingsSettings(center: app.imageGeneration)
 
             CodeBlockSettings()
@@ -187,7 +189,7 @@ struct SettingsView: View {
             } header: {
                 Text("Websuche")
             } footer: {
-                Text("Eingeschaltet wird die Suche pro Chat im Eingabefeld: der Globus für die Websuche bei DuckDuckGo (ohne Konto, Region \(DuckDuckGoSearch.defaultRegion)), das W für Wikipedia (offizielle Schnittstelle, Ausgabe „\(WikipediaClient.defaultLanguage)“, bei Bedarf auch andere Sprachen). Seiten, die nur mit JavaScript Inhalt zeigen oder die App abweisen, kann Jina Reader (r.jina.ai) im Browser öffnen; dabei sieht Jina die Adresse der Seite.")
+                Text("Im Chat sucht das Grounding unter dem Eingabefeld: in Wikipedia und, je nach Stufe, im Web bei DuckDuckGo (ohne Konto, Region \(DuckDuckGoSearch.defaultRegion); Wikipedia über die offizielle Schnittstelle, Ausgabe „\(WikipediaClient.defaultLanguage)“, bei Bedarf auch andere Sprachen). Seiten, die nur mit JavaScript Inhalt zeigen oder die App abweisen, kann Jina Reader (r.jina.ai) im Browser öffnen; dabei sieht Jina die Adresse der Seite.")
                     .foregroundStyle(Theme.textTertiary)
             }
 

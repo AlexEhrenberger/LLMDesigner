@@ -46,7 +46,7 @@ private struct GroundingPanel: View {
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            GroundingSlider(level: $level)
+            StepSlider(name: "Stufe", steps: GroundingLevel.allCases, label: \.label, help: \.summary, value: $level)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(parts, id: \.symbol) { part in
                     HStack(spacing: 9) {
@@ -63,6 +63,9 @@ private struct GroundingPanel: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: level)
+            if let chat = app.selectedChat, !app.lookupSources(of: chat).isEmpty {
+                OwnLookupNotice(chatID: chat.id)
+            }
             Divider().overlay(Theme.border)
             HStack(spacing: 8) {
                 Button {
@@ -101,39 +104,21 @@ private struct GroundingPanel: View {
     }
 }
 
-/// Four steps with their names below, which can be clicked too.
-private struct GroundingSlider: View {
-    @Binding var level: GroundingLevel
-    /// Half the knob: the slider's first and last step lie that far inside.
-    private static let inset: CGFloat = 10
+/// The chat may still search by itself (a chat from before Grounding, from the search bar or from a program). Nothing
+/// else in the window shows that, so it stands here, with the way to switch it off.
+private struct OwnLookupNotice: View {
+    @Environment(AppModel.self) private var app
+    let chatID: Chat.ID
 
     var body: some View {
-        let levels = GroundingLevel.allCases
-        let index = Binding(
-            get: { Double(levels.firstIndex(of: level) ?? 0) },
-            set: { level = levels[min(max(Int($0.rounded()), 0), levels.count - 1)] }
-        )
-        VStack(spacing: 4) {
-            Slider(value: index, in: 0...Double(levels.count - 1), step: 1) { Text("Stufe") }
-                .labelsHidden()
-                .tint(Theme.accent)
-                .accessibilityValue(level.label)
-            GeometryReader { geometry in
-                ForEach(Array(levels.enumerated()), id: \.element) { position, each in
-                    Button { level = each } label: {
-                        Text(each.label)
-                            .font(.system(size: 11, weight: each == level ? .semibold : .regular))
-                            .foregroundStyle(each == level ? Theme.accent : Theme.textSecondary)
-                            .fixedSize()
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(each.summary)
-                    .position(x: Self.inset + (geometry.size.width - 2 * Self.inset) * CGFloat(position) / CGFloat(levels.count - 1), y: 8)
-                }
-            }
-            .frame(height: 16)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("In diesem Chat sucht das Modell auch ohne Grounding selbst im Web oder in Wikipedia.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Abschalten") { app.turnOffLookups(chatID) }
+                .controlSize(.small)
         }
-        .padding(.horizontal, 14)
     }
 }

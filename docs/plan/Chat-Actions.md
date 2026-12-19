@@ -73,8 +73,10 @@ Legende Art: **L** lesen · **S** schreiben (rückgängig machbar) · **D** dest
 | `chat.model.set` | `chat`, `model` | ✅ |
 | `chat.contextLength.set` | `chat`, `8192\|16384\|32768` (lädt Modell neu) | ✅ |
 | `chat.thinking.set` | `chat`, `on\|off` | ✅ |
-| `chat.webSearch.set` | `chat`, `on\|off` | ✅ |
-| `chat.wikipedia.set` | `chat`, `on\|off` | ✅ |
+| `chat.style.set` | `chat`, `length`, `structure`, `language` (Grundparameter der Antworten, gehen Persona und Skills vor) | ✅ |
+| `chat.color.set` | `chat`, Farbe \| `none` (Hintergrund des Chats) | ✅ |
+| `chat.webSearch.set` | `chat`, `on\|off` (dauerhaft; für eine Frage `grounding`) | ✅ |
+| `chat.wikipedia.set` | `chat`, `on\|off` (dauerhaft; für eine Frage `grounding`) | ✅ |
 | `chat.memory.set` | `chat`, `on\|off` (Thalamus) | ✅ |
 | `chat.persona.set` | `chat`, `persona` \| `none` | ✅ |
 | `chat.skills.set` | `chat`, `add[]`, `remove[]` | ✅ |
@@ -126,7 +128,8 @@ _`screen.glance` ist **D**, weil ein Bildschirmfoto persönliche Inhalte zeigen 
 | Action | Parameter | Art | Status |
 |---|---|---|---|
 | `chat.tools.list` | `chat` → aktive Werkzeuge/Action-Gruppen | L | 🟡 (Web/Wiki/Dateien ✅) |
-| `chat.tools.enable` / `.disable` | `chat`, `groups[]` (z. B. `writer.core`, `presenter.core`, `citation.core`, `stories.core`) | S | 🆕 |
+| `chat.tools.mode` | `chat`, `auto\|selective\|off`; nur die Person, `auto` nicht mit CometAPI | S | ✅ |
+| `chat.tools.enable` / `.disable` | `chat`, `groups[]`, `rights[]` (read, write, destructive) (z. B. `writer.core`, `presenter.core`, `citation.core`, `stories.core`) | S | 🆕 |
 | `chat.tools.approval` | `chat`, `ask\|allowWrites\|allowAll` (wie viel der Chat ohne Rückfrage darf) | S | 🆕 |
 | `chat.tools.log` | `chat` → ausgeführte Actions mit Ergebnis | L | 🟡 (`ToolStep` ✅) |
 | `chat.tools.undoTurn` | `chat`, `message` → alle Änderungen einer Antwort zurücknehmen | S | 🆕 |

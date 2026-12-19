@@ -24,6 +24,8 @@ extension ActionRegistry {
         register(ChatModelSetAction.self)
         register(ChatContextLengthSetAction.self)
         register(ChatThinkingSetAction.self)
+        register(ChatColorSetAction.self)
+        register(ChatStyleSetAction.self)
         register(ChatWebSearchSetAction.self)
         register(ChatWikipediaSetAction.self)
         register(ChatMemorySetAction.self)
@@ -75,6 +77,7 @@ struct ChatMoreArgs: Decodable, Sendable {
     var messages: [String]?
     var withOutline: Bool?
     var images: [String]?
+    var color: String?
 }
 
 extension AppModel {
@@ -355,6 +358,9 @@ struct ChatStateGetAction: LLMDAction {
         var webSearch: Bool
         var wikipedia: Bool
         var thinking: Bool
+        var color: String?
+        var style: ChatAnswerStyle?
+        var tools: String
         var generating: Bool
         var locked: Bool
         var usedTokens: Int?
@@ -366,11 +372,12 @@ struct ChatStateGetAction: LLMDAction {
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
         let app = context.app
         guard let chat = try args.chat.map({ try app.actionChat($0) }) ?? app.selectedChat else {
-            return Output(skills: [], memory: false, webSearch: false, wikipedia: false, thinking: false, generating: false, locked: false)
+            return Output(skills: [], memory: false, webSearch: false, wikipedia: false, thinking: false, tools: ChatToolMode.off.rawValue, generating: false, locked: false)
         }
         return Output(chat: chat.id.uuidString, title: chat.title, model: app.modelId(for: chat), contextLength: app.contextLength(of: chat),
                       persona: app.persona(of: chat)?.displayName, skills: app.skills(of: chat).map(\.displayName), memory: chat.memory == .on,
-                      webSearch: chat.webSearch == true, wikipedia: chat.wikipediaSearch == true, thinking: chat.thinking == true,
+                      webSearch: chat.webSearch == true, wikipedia: chat.wikipediaSearch == true, thinking: chat.thinking == true, color: chat.color?.rawValue,
+                      style: chat.answerStyle, tools: chat.tools.effective(isRemote: app.financeLocked).mode.rawValue,
                       generating: app.isGenerating(chat.id), locked: !chat.messages.isEmpty, usedTokens: app.contextUsage(for: chat).parts.reduce(0) { $0 + $1.tokens })
     }
 }
@@ -588,10 +595,55 @@ struct ChatThinkingSetAction: LLMDAction {
     }
 }
 
+struct ChatStyleSetAction: LLMDAction {
+    struct Args: Decodable, Sendable {
+        var chat: String
+        var length: ChatAnswerStyle.Length?
+        var structure: ChatAnswerStyle.Structure?
+        var language: ChatAnswerStyle.Language?
+    }
+    typealias Output = OKOutput
+    static let descriptor = ActionDescriptor(
+        id: "chat.style.set", summary: "Stellt Länge, Struktur und Sprache der Antworten eines Chats ein; geht Persona und Skills vor; off überlässt es dem Modell", kind: .write, security: .localWrite,
+        input: .object([
+            "chat": chatReference,
+            "length": .choice(ChatAnswerStyle.Length.allCases.map(\.rawValue), "short (1–2 Absätze), concise (höchstens 3), long (mindestens 3)"),
+            "structure": .choice(ChatAnswerStyle.Structure.allCases.map(\.rawValue), "text, headings, bullets oder tables (mit Stichpunkten)"),
+            "language": .choice(ChatAnswerStyle.Language.allCases.map(\.rawValue), "english: immer englische Antworten"),
+        ], required: ["chat"]), output: .freeObject(), example: "llmd chat style set --chat X --length short --structure text"
+    )
+    static func run(_ args: Args, context: ActionContext) async throws -> Output {
+        let chat = try context.app.actionChat(args.chat)
+        try context.checkOwnSettings(of: chat)
+        guard args.length != nil || args.structure != nil || args.language != nil else { throw RPCError.invalidParams("Gib length, structure oder language an.") }
+        var style = chat.answerStyle ?? ChatAnswerStyle()
+        if let length = args.length { style.length = length }
+        if let structure = args.structure { style.structure = structure }
+        if let language = args.language { style.language = language }
+        let new = style.orNil
+        context.changeChat(chat.id, label: "Grundparameter") { $0.answerStyle = new }
+        return OKOutput(id: chat.id.uuidString)
+    }
+}
+
+struct ChatColorSetAction: LLMDAction {
+    typealias Args = ChatMoreArgs
+    typealias Output = OKOutput
+    static let descriptor = ActionDescriptor(
+        id: "chat.color.set", summary: "Färbt den Hintergrund eines Chats; none nimmt die Farbe weg", kind: .write, security: .localWrite,
+        input: .object(["chat": chatReference, "color": .choice(FolderColor.allCases.map(\.rawValue) + ["none"], "Farbe")], required: ["chat", "color"]), output: .freeObject()
+    )
+    static func run(_ args: Args, context: ActionContext) async throws -> Output {
+        let chat = try context.app.actionChat(args.chat)
+        context.changeChat(chat.id, label: "Chatfarbe") { $0.color = args.color.flatMap(FolderColor.init(rawValue:)) }
+        return OKOutput(id: chat.id.uuidString)
+    }
+}
+
 struct ChatWebSearchSetAction: LLMDAction {
     typealias Args = ChatMoreArgs
     typealias Output = OKOutput
-    static let descriptor = ActionDescriptor(id: "chat.webSearch.set", summary: "Schaltet die Websuche eines Chats; ein Chat kann das nicht bei sich selbst", kind: .write, security: .localWrite, input: .object(switchProperties, required: ["chat", "value"]), output: .freeObject())
+    static let descriptor = ActionDescriptor(id: "chat.webSearch.set", summary: "Lässt das Modell in einem Chat dauerhaft selbst im Web suchen; für eine einzelne Frage besser grounding bei chat.send oder chat.ask; ein Chat kann das nicht bei sich selbst", kind: .write, security: .localWrite, input: .object(switchProperties, required: ["chat", "value"]), output: .freeObject())
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
         let chat = try context.app.actionChat(args.chat)
         try context.checkOwnSettings(of: chat)
@@ -603,7 +655,7 @@ struct ChatWebSearchSetAction: LLMDAction {
 struct ChatWikipediaSetAction: LLMDAction {
     typealias Args = ChatMoreArgs
     typealias Output = OKOutput
-    static let descriptor = ActionDescriptor(id: "chat.wikipedia.set", summary: "Schaltet die Wikipedia-Suche eines Chats; ein Chat kann das nicht bei sich selbst", kind: .write, security: .localWrite, input: .object(switchProperties, required: ["chat", "value"]), output: .freeObject())
+    static let descriptor = ActionDescriptor(id: "chat.wikipedia.set", summary: "Lässt das Modell in einem Chat dauerhaft selbst in Wikipedia suchen; für eine einzelne Frage besser grounding bei chat.send oder chat.ask; ein Chat kann das nicht bei sich selbst", kind: .write, security: .localWrite, input: .object(switchProperties, required: ["chat", "value"]), output: .freeObject())
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
         let chat = try context.app.actionChat(args.chat)
         try context.checkOwnSettings(of: chat)

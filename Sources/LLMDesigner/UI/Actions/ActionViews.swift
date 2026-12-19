@@ -140,7 +140,7 @@ struct ActionSettings: View {
         } header: {
             Text("Terminal und Agenten")
         } footer: {
-            Text("Unabhängig von diesen Stufen fragt die App immer nach, wenn ein Lauf fremde Inhalte gelesen hat und danach private Daten lesen, etwas löschen oder etwas nach außen geben würde. In den Exportordner darf ohne Rückfrage geschrieben werden, solange der Lauf nichts Fremdes gelesen hat.")
+            Text("Unabhängig von diesen Stufen fragt die App immer nach, wenn ein Lauf fremde Inhalte gelesen hat und danach private Daten lesen, etwas löschen oder etwas nach außen geben würde. In den Exportordner darf ohne Rückfrage geschrieben werden, solange der Lauf nichts Fremdes gelesen hat. Die Zeile „Chat“ gilt, wenn ein Chat mit SELEKTIV vor Änderungen nachfragen soll; AUTO und SELEKTIV ohne Nachfragen gehen ihr vor.")
                 .foregroundStyle(Theme.textTertiary)
         }
     }

@@ -12,6 +12,8 @@ final class RunState {
     var lastUsed = Date()
     /// A chat's own setting of how much it may do without asking.
     var approval: ChatToolApproval?
+    /// What the person set in the chat's tool menu; it comes before `approval`. Brought up to date before every call.
+    var chatTools: ChatToolSettings?
     /// The answer of the chat this run is working on.
     var currentTurn: UUID?
     /// The model of this run answers from outside this Mac (CometAPI): FinanceStudio is shut for it

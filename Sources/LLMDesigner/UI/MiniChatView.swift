@@ -57,6 +57,9 @@ struct MiniChatView: View {
             MiniChatComposer()
         }
         .frame(minWidth: MiniChatWindow.minSize.width, minHeight: MiniChatWindow.minSize.height)
+        .background {
+            if let color = app.currentMiniChat?.color { ChatBackdrop(color: color) }
+        }
         .background(Theme.canvas)
         .background(WindowGlass())
         .ignoresSafeArea()

@@ -75,6 +75,8 @@ Ergebnisse mit fremden Inhalten kommen eingerahmt mit zufälliger Kennung zum Mo
 
 **Verknüpfungen:** Was die Person mit einem Chat verknüpft, darf er ohne Rückfrage lesen und ändern. Das ersetzt nur Regel 7 (Stufe „erlauben“), die Regeln 2 bis 6 und die Prüfung von Art D gelten weiter. Die Registry prüft jeden Aufruf gegen die Verknüpfungen im Augenblick des Aufrufs: Alle genannten Inhalte müssen verknüpft sein, ein Titel zählt nur, wenn er nichts anderes meinen kann. Werkzeuge, die der Chat nur wegen einer Verknüpfung hat, lehnen anderes ab. Verknüpfungen anlegen und lösen kann nur die Person.
 
+**Werkzeugmodus:** AUTO ist ein Blankoschein für Regel 7, sonst für nichts: Die Regeln 2 bis 6, `needsConsent` einer Action und die Rückfrage bei privaten Daten der Art D gelten weiter. SELEKTIV wird bei jedem Aufruf gegen den Stand von jetzt geprüft (`ChatActionTools.execute`). Antwortet ein Modell außerhalb dieses Macs (CometAPI), zählt AUTO als AUS, auch wenn die Quelle erst während der Antwort wechselt. Den Modus ändert nur die Person.
+
 **Grounding:** Was die App nachschlägt, setzt A im Lauf des Chats, bevor das Modell es sieht. Adressen kommen nur aus den Suchergebnissen, nie vom Modell. Für die Suchbegriffe gilt dieselbe Prüfung wie für die Websuche des Modells (`webToolRefusal`): Mit Privatem im Chat sieht die Person sie vorher. `chat.send`/`chat.ask` mit `grounding` fragt, wenn der aufrufende Lauf A oder B gesetzt hat.
 
 ### 4.5 Finanz- und Mailsperre bei CometAPI

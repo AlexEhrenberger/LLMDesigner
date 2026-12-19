@@ -35,9 +35,12 @@ struct ChatScreen: View {
                 // Behind the top bar too, so the whole start page glows, not just the part below the bar.
                 if showsHome {
                     HomeBackdrop().transition(.opacity)
+                } else if let color = app.activeChatColor {
+                    ChatBackdrop(color: color).transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.35), value: showsHome)
+            .animation(.easeInOut(duration: 0.35), value: app.activeChatColor == nil)
         }
         .onDrop(of: [.fileURL, .image, .utf8PlainText, .plainText], delegate: ChatDropDelegate(isImageTarget: $isDropTarget, onImages: dropImages) { text in
             // Text (from the power access, another app) goes to the end of the message being written.
@@ -157,6 +160,10 @@ private struct TopBar: View {
                     .padding(.trailing, 6)
             }
             Spacer(minLength: 0)
+            // The start page has its own violet.
+            if app.selectedChatID != nil || !app.homeOpen {
+                ChatColorMenu()
+            }
             IconButton(systemName: "pip.enter", help: "Im Mini-Chat öffnen (⇧⌘M): ein schmales Fenster, in dem du weiterchattest, während du im Hauptfenster arbeitest", size: 13, frameSize: Theme.titleBarControlSize) {
                 OpenInMiniChat(app: app, openWindow: openWindow)(app.selectedChatID)
             }
@@ -251,6 +258,7 @@ struct MessageList: View {
 
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var following = true
+    @State private var isNarrow = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -267,6 +275,7 @@ struct MessageList: View {
 
     private var messages: some View {
         let persona = app.persona(of: chat)
+        let portrait = PersonaPortraitSize.fitting(isCompact: isCompact, isNarrow: isNarrow)
         return ScrollView {
             // Deliberately not lazy: LazyVStack's height estimates fight the bottom scroll anchor
             // and send SwiftUI into an endless layout loop (beachball) once the user scrolls up.
@@ -285,6 +294,7 @@ struct MessageList: View {
                         speech: app.speakingMessageID == message.id ? app.speechState : nil,
                         isEditing: !isCompact && app.editingMessageID == message.id,
                         persona: persona,
+                        portrait: portrait,
                         live: message.id == streamingID ? app.liveAnswer(message.id) : nil
                     )
                     .equatable()
@@ -298,7 +308,8 @@ struct MessageList: View {
                     }
                 }
             }
-            .frame(maxWidth: Theme.contentWidth)
+            // A persona's picture stands beside the text; the text keeps its width.
+            .frame(maxWidth: Theme.contentWidth + (persona == nil ? 0 : portrait.column))
             .padding(.horizontal, isCompact ? 16 : 28)
             .padding(.top, isCompact ? 8 : 12)
             .padding(.bottom, isCompact ? 20 : 28)
@@ -307,6 +318,7 @@ struct MessageList: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
         .bottomFade(isCompact ? 20 : 24)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 720 } action: { isNarrow = $0 }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             if !isCompact { app.setMessageViewport(frame) }
         }

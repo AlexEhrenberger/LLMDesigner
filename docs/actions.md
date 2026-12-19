@@ -298,7 +298,25 @@ Der Kanal gilt immer als fremd. `memory.*` und `persona.files.*` sind gesperrt, 
 
 ## Werkzeuge im Chat
 
-Der Blitz im Eingabefeld schaltet Gruppen zu (Writer, Presenter, Citation, Stories, Notes, PodcastStudio, Kalender, Adressbuch, E-Mail, andere Chats, Gedächtnis) und stellt ein, wie viel ohne Rückfrage geht. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
+Der Blitz im Eingabefeld kennt drei Einstellungen (`ChatToolSettings`):
+
+| Modus | Was der Chat darf |
+|---|---|
+| **AUTO** | alle Gruppen, alle Arten, ohne Rückfrage. Mit einem Modell von CometAPI ruht AUTO: Der Chat hat dann nur die Werkzeuge für Verknüpftes. |
+| **SELEKTIV** | die angehakten Gruppen, je Gruppe lesen, schreiben und destruktiv. Was nicht angehakt ist, wird dem Modell nicht angeboten und beim Aufruf abgelehnt. „Vor jeder Änderung nachfragen“ ist die Stufe `ask`. |
+| **AUS** | nichts; Verknüpftes bleibt erreichbar. |
+
+Die Regeln über Fremdes und Privates, die Rückfrage beim Gedächtnis und das Senden von Mails stehen über jedem Modus. Geprüft wird bei jedem Aufruf gegen den Stand von jetzt, ein Entzug gilt also auch mitten in einer Antwort.
+
+In AUTO gehen nicht alle Schemas mit, weil ein lokales Modell über eine Minute daran läse: Mit kommen die Gruppen, die die Fragen nennen oder die der Chat schon benutzt hat (`autoToolGroups`), und das Werkzeug `modul_laden`, mit dem das Modell weitere Gruppen holt.
+
+```bash
+llmd chat tools mode --chat X --mode off
+llmd chat tools enable --chat X --groups '["notes.core"]' --rights '["read","write"]'
+llmd chat style set --chat X --length short --structure text --language english
+```
+
+`chat.tools.*` ändert nur die Person (Oberfläche, Terminal); AUTO fragt im Terminal nach. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
 
 Fremde Ergebnisse kommen in einem Rahmen mit zufälliger Kennung zum Modell. Das hilft dem Modell, schützt aber nicht: Geschützt wird durch die Registry. Ein Chat kann sich keine Nachrichten schicken und seine eigenen Freigaben nicht ändern.
 

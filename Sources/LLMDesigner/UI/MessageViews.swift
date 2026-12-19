@@ -18,8 +18,9 @@ struct MessageRow: View, Equatable {
     let speech: SpeechReader.State?
     /// The user is editing this question.
     let isEditing: Bool
-    /// The persona that answers in this chat; its picture and name stand above each answer.
+    /// The persona that answers in this chat; its picture stands beside each answer, its name above.
     var persona: Persona? = nil
+    var portrait = PersonaPortraitSize.large
     /// The text while this answer is being written; it is newer than `message`.
     var live: LiveAnswer? = nil
 
@@ -33,6 +34,7 @@ struct MessageRow: View, Equatable {
         lhs.message == rhs.message && lhs.isStreaming == rhs.isStreaming && lhs.isLast == rhs.isLast
             && lhs.isExporting == rhs.isExporting && lhs.highlight == rhs.highlight && lhs.marks == rhs.marks
             && lhs.speech == rhs.speech && lhs.isEditing == rhs.isEditing && lhs.persona == rhs.persona
+            && lhs.portrait == rhs.portrait
             && lhs.live === rhs.live
     }
 
@@ -51,6 +53,7 @@ struct MessageRow: View, Equatable {
                 message: message,
                 live: live,
                 persona: persona,
+                portrait: portrait,
                 isStreaming: isStreaming,
                 isLast: isLast,
                 isExporting: isExporting,
@@ -256,6 +259,7 @@ private struct AssistantMessageView: View {
     let message: ChatMessage
     let live: LiveAnswer?
     let persona: Persona?
+    let portrait: PersonaPortraitSize
     let isStreaming: Bool
     let isLast: Bool
     let isExporting: Bool
@@ -274,15 +278,35 @@ private struct AssistantMessageView: View {
         let isLookingUp = isStreaming && steps.contains { $0.status == .running }
         let content = live?.content ?? message.content
         let reasoning = live?.reasoning ?? message.reasoning ?? ""
+        HStack(alignment: .top, spacing: portrait.spacing) {
+            if let persona {
+                PersonaAvatar(persona: persona, size: portrait.diameter)
+                    .shadow(color: Theme.shade.opacity(0.35), radius: 10, y: 4)
+                    .accessibilityHidden(true)
+            }
+            answer(content: content, reasoning: reasoning, steps: steps, isLookingUp: isLookingUp)
+        }
+        .overlay(alignment: .topLeading) {
+            if marks.wholeMessage { BookmarkGlyph().offset(x: -20, y: 4) }
+        }
+        .background {
+            // Jump target from the table of contents: the whole answer lights up briefly.
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.accent.opacity(highlight != nil && highlight?.block == nil ? 0.1 : 0))
+                .padding(-10)
+                .animation(.easeOut(duration: 0.5), value: highlight)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+
+    private func answer(content: String, reasoning: String, steps: [ToolStep], isLookingUp: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let persona {
-                HStack(spacing: 9) {
-                    PersonaAvatar(persona: persona, size: 26)
-                    Text(persona.displayName)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                }
-                .padding(.bottom, -2)
+                Text(persona.displayName)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.bottom, -2)
             }
 
             if let thalamus = message.thalamus {
@@ -331,18 +355,6 @@ private struct AssistantMessageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .topLeading) {
-            if marks.wholeMessage { BookmarkGlyph().offset(x: -20, y: 4) }
-        }
-        .background {
-            // Jump target from the table of contents: the whole answer lights up briefly.
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Theme.accent.opacity(highlight != nil && highlight?.block == nil ? 0.1 : 0))
-                .padding(-10)
-                .animation(.easeOut(duration: 0.5), value: highlight)
-        }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 
     private var footer: some View {
