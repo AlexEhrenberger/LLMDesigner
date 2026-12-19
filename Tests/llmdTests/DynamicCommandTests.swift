@@ -39,6 +39,18 @@ struct DynamicCommandTests {
         #expect(args == ["doc": "X", "occurrence": 2, "whole": true, "state": "on"])
     }
 
+    @Test func oneWordIsAListOfOne() throws {
+        let send = ActionDescriptor(
+            id: "email.send", summary: "Senden", kind: .destructive, security: ActionSecurity(readsUntrusted: false, sensitive: false, effect: .local),
+            input: .object(["to": .array(of: .string()), "numbers": .array(of: .integer())], required: ["to"])
+        )
+        func to(_ text: String) throws -> JSONValue? { try DynamicCommand.arguments(["--to", text], descriptor: send, globals: .init())["to"] }
+        #expect(try to("kai@example.org") == ["kai@example.org"])
+        #expect(try to(#"["kai@example.org", "eva@example.org"]"#) == ["kai@example.org", "eva@example.org"])
+        #expect(try to("42") == ["42"])
+        #expect(throws: UsageError.self) { try DynamicCommand.arguments(["--to", "a", "--numbers", "x"], descriptor: send, globals: .init()) }
+    }
+
     @Test func requiredParametersMayBePositional() throws {
         let args = try DynamicCommand.arguments(["X", "# Titel"], descriptor: insert, globals: .init())
         #expect(args == ["doc": "X", "markdown": "# Titel"])

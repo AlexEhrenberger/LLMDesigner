@@ -192,9 +192,14 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Button("Neue Persona") { app.createPersona() }
                 .keyboardShortcut("n", modifiers: [.command, .option, .shift])
-            Button("Neuer Ordner") { app.createFolder(for: app.sidebarMode) }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(app.sidebarMode == .personas)
+            if app.emailHasShortcuts {
+                Button("Neue Mail") { app.composeEmail() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+            } else {
+                Button("Neuer Ordner") { app.createFolder(for: app.sidebarMode) }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(app.sidebarMode == .personas)
+            }
         }
         CommandGroup(after: .textEditing) {
             Menu("Suchen") {
@@ -310,9 +315,16 @@ struct AppCommands: Commands {
             Button("Generierung stoppen") { app.commandChatID.map(app.stopGeneration(in:)) }
                 .keyboardShortcut(".")
                 .disabled(!(app.commandChatID.map(app.isGenerating) ?? false))
-            Button("Antwort neu generieren") { if let id = app.commandChatID { app.regenerate(id, from: id == app.miniChat.chatID ? .miniChat : .chat) } }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(app.commandChatID.map { app.isGenerating($0) || app.chat($0) == nil } ?? true)
+            // In the mailbox ⌘R and ⇧⌘R answer the open mail, as in other mail programs (`EmailStudioScreen` takes the keys).
+            if app.emailHasShortcuts {
+                Button("Allen antworten") { app.emailStudioReply(all: true) }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(!app.canReplyInEmailStudio)
+            } else {
+                Button("Antwort neu generieren") { if let id = app.commandChatID { app.regenerate(id, from: id == app.miniChat.chatID ? .miniChat : .chat) } }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(app.commandChatID.map { app.isGenerating($0) || app.chat($0) == nil } ?? true)
+            }
             Button(app.isDictating ? "Diktat beenden" : "Diktieren") { app.toggleDictation(intoMiniChat: app.miniChat.isKey) }
                 .keyboardShortcut("d")
                 .disabled(!app.isDictationAvailable || app.conversation != nil)
@@ -350,8 +362,14 @@ struct AppCommands: Commands {
             Divider()
             MiniChatCommands(app: app)
             Divider()
-            Button("Modelle aktualisieren") { Task { await app.refreshModels() } }
-                .keyboardShortcut("r")
+            if app.emailHasShortcuts {
+                Button("Antworten") { app.emailStudioReply(all: false) }
+                    .keyboardShortcut("r")
+                    .disabled(!app.canReplyInEmailStudio)
+            } else {
+                Button("Modelle aktualisieren") { Task { await app.refreshModels() } }
+                    .keyboardShortcut("r")
+            }
         }
     }
 }

@@ -445,5 +445,5 @@ struct TemplateUseRequest: Identifiable {
 
 extension AppModel {
     /// One of the newer studios (Data, Rechercherista, Learning, Finance) holds the main area.
-    var newStudioOpen: Bool { dataStudioOpen || researchStudioOpen || bakeryStudioOpen || learningStudioOpen || financeStudioOpen || calendarStudioOpen || contactsStudioOpen }
+    var newStudioOpen: Bool { dataStudioOpen || researchStudioOpen || bakeryStudioOpen || learningStudioOpen || financeStudioOpen || calendarStudioOpen || contactsStudioOpen || emailStudioOpen }
 }

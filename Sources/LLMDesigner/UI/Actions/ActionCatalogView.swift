@@ -104,6 +104,7 @@ struct ActionCatalogView: View {
         case "finance": "FinanceStudio"
         case "calendar": "Kalender"
         case "contacts": "Adressbuch"
+        case "email": "E-Mail"
         case "chat": "Chats"
         case "minichat": "Mini-Chat"
         case "persona": "Personas"
@@ -135,6 +136,7 @@ struct ActionCatalogView: View {
         case "finance": StudioApplication.finance.symbol
         case "calendar": StudioApplication.calendar.symbol
         case "contacts": StudioApplication.contacts.symbol
+        case "email": StudioApplication.email.symbol
         case "chat", "minichat": "bubble.left.and.bubble.right"
         case "persona": Persona.symbol
         case "skill": Skill.defaultSymbol

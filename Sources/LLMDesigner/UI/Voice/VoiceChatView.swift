@@ -339,6 +339,12 @@ private struct VoiceChatQuestion: View {
                 Text("\(run.agentLabel ?? "Agent") fragt: \(question.summary)\(question.target.map { " – \($0)" } ?? "")")
                     .foregroundStyle(AgentTerminalView.color(.question))
                     .fixedSize(horizontal: false, vertical: true)
+                if let text = question.fullText {
+                    ScrollView {
+                        Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                }
                 Text(question.reason)
                     .foregroundStyle(AgentTerminalView.dim)
                     .fixedSize(horizontal: false, vertical: true)

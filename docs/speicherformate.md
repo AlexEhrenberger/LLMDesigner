@@ -43,6 +43,7 @@ flowchart LR
     L --> KA["Kalender/<br/>‹id›.json: ein Kalender"]
     L --> AB["Adressbuecher/<br/>‹id›.json: ein Adressbuch"]
     L --> CB["CodeBakery/‹id›/<br/>bakery.json, Projekt/ mit echten Dateien"]
+    L --> EM["E-Mail/‹id›/<br/>konto.json, Mails/‹id›.json und .eml"]
     L --> PD["Präsentationen/Designs/<br/>eigene CSS-Designs"]
     L --> AG["AgentSteps/<br/>Aufgaben/‹id›.json, Protokolle/‹id›.json,<br/>Protokolle/Aktivitaet/‹Tag›.log"]
 ```
@@ -53,7 +54,7 @@ Eine **verschlüsselte Bibliothek** (Tresor) liegt in einem Paket `Name.llmdtres
 
 `SidebarStacks.json` gehört zum automatischen Stapeln (Einstellung `sidebarArrangement` = `date` oder `stacks`, `sidebarStackMode` = `topics`, `types` oder `relevance`): `topics` sind die Themenstapel des Modells (`id`, `name`, `itemIDs`), `tidiedAt` das letzte Aufräumen, `expanded` die offenen Stapel, `activity` je Chat oder Dokument die Tage (`yyyy-MM-dd`), an denen es geöffnet wurde, höchstens 60 Tage zurück. Inhalte stehen darin nicht.
 
-Die **Startseite** merkt sich in `Einstellungen.plist` unter `zuletztGeoeffnet`, was zuletzt offen war: eine Liste, das Neueste zuerst, höchstens 30 Einträge. Jeder Eintrag ist ein Dictionary mit `art`, `zeit` (Datum) und, wo es um ein einzelnes Ding geht, `id` (UUID). `art` ist `dokument` (Dokument oder Präsentation; was davon, steht im Dokument), `note`, `recherche`, `podcast`, `projekt`, `romanwelt`, `kalender`, `adressbuch`, `lernstudio`, `konto`, `citation`, `data`, `git` oder `agenten`. Ohne `id` steht ein Eintrag für ein Studio oder dessen Übersicht. Gelesen wird nachsichtig: Unbekannte Arten, kaputte IDs und doppelte Einträge fallen weg. Namen stehen nicht darin; die Startseite liest sie beim Zeichnen aus den Dingen selbst. Ob das Terminal „Agenten“ der Startseite aufgeklappt ist, steht als Bool unter `startseiteAgentenOffen` (fehlt es, ist es offen). Die Agenten selbst – jede Anfrage an ein Modell – speichert die App nicht.
+Die **Startseite** merkt sich in `Einstellungen.plist` unter `zuletztGeoeffnet`, was zuletzt offen war: eine Liste, das Neueste zuerst, höchstens 30 Einträge. Jeder Eintrag ist ein Dictionary mit `art`, `zeit` (Datum) und, wo es um ein einzelnes Ding geht, `id` (UUID). `art` ist `dokument` (Dokument oder Präsentation; was davon, steht im Dokument), `note`, `recherche`, `podcast`, `projekt`, `romanwelt`, `kalender`, `adressbuch`, `lernstudio`, `konto`, `citation`, `data`, `email`, `git` oder `agenten`. Ohne `id` steht ein Eintrag für ein Studio oder dessen Übersicht. Gelesen wird nachsichtig: Unbekannte Arten, kaputte IDs und doppelte Einträge fallen weg. Namen stehen nicht darin; die Startseite liest sie beim Zeichnen aus den Dingen selbst. Ob das Terminal „Agenten“ der Startseite aufgeklappt ist, steht als Bool unter `startseiteAgentenOffen` (fehlt es, ist es offen). Die Agenten selbst – jede Anfrage an ein Modell – speichert die App nicht.
 
 Der Play-Knopf der **Code-Blöcke** liest dort `codeBrowser` (Bundle-ID des Browsers für HTML; fehlt sie, gilt der Standardbrowser) und `codePythonFragen` (Bool, Rückfrage vor Python; fehlt er, wird gefragt).
 
@@ -643,6 +644,59 @@ Erlaubt sind `html`, `htm`, `css`, `js`, `json`, `txt`, `md`, `csv` (je bis 1 MB
 
 In den Einstellungen der Bibliothek stehen `codeBakeryLast` (zuletzt offen) und `codeBakeryAusgeklappt` (in der Seitenleiste ausgefahren). In Git bekommen neue Bibliotheken für `CodeBakery/*/Projekt/**` die Attribute `!diff !merge`: Projektdateien führt Git zeilenweise zusammen, auch `.json`.
 
+## E-Mail
+
+Jedes **Konto** ist ein Ordner `E-Mail/<id>/` mit `konto.json` (`{"format":1,"konto":…}`). Ein Konto enthält kein Geheimnis: App-Passwort oder Microsoft-Refresh-Token liegen im **Schlüsselbund** (generisches Passwort, Dienst `app.llmdesigner.LLMDesigner.email`, Konto = die ID, Inhalt `{"art":"app-passwort"|"oauth","geheimnis":…}`) und gehen beim Entfernen des Kontos mit.
+
+```json
+{
+  "format" : 1,
+  "konto" : {
+    "abgeholt" : "2026-12-03T09:15:00Z",
+    "abgleich" : { "INBOX" : { "letzteUID" : 4711, "uidValidity" : 41 } },
+    "absender" : "Mara Beispiel",
+    "adresse" : "mara@icloud.com",
+    "anbieter" : "icloud",
+    "erstellt" : "…", "geaendert" : "…", "id" : "…",
+    "name" : "Privat",
+    "signatur" : "Viele Grüße\nMara"
+  }
+}
+```
+
+- `anbieter` ist `gmail`, `applemail`, `outlook` oder `icloud`.
+- `mailKonto` gibt es nur bei `applemail`: die ID des Kontos im Programm Apple Mail. Ein Geheimnis gibt es dann nicht, auch nicht im Schlüsselbund.
+- `benutzer` steht nur da, wenn der Login nicht die Adresse ist (iCloud nimmt manchmal nur den Teil vor dem „@“).
+- `clientID` und `mandant` gibt es nur bei Outlook (Vorgabe `common`).
+- `abgleich` merkt sich je Server-Ordner die `uidValidity` und die letzte abgeholte UID. Nummeriert der Server den Ordner neu, beginnt das Abholen wieder bei den neuesten Mails.
+
+Jede **Mail** liegt in `E-Mail/<konto>/Mails/` zweimal: als `<id>.eml`, genau wie sie vom Server kam oder hinausging, und als `<id>.json` (`{"format":1,"mail":…}`) mit dem, was die App daraus gelesen hat:
+
+```json
+{
+  "format" : 1,
+  "mail" : {
+    "an" : ["mara@icloud.com"], "antwortAn" : ["Eva Liste <liste@example.org>"], "cc" : ["tom@example.org"],
+    "anhaenge" : [{ "groesse" : 48213, "name" : "Rechnung.pdf", "typ" : "application/pdf" }],
+    "betreff" : "Ausflug", "datum" : "…", "empfangen" : "…", "erstellt" : "…", "geaendert" : "…",
+    "groesse" : 61234, "id" : "…", "konto" : "…", "messageID" : "<t3@example.org>",
+    "ordner" : "INBOX", "richtung" : "eingang", "text" : "Wer kommt mit?",
+    "uid" : 4711, "uidValidity" : 41, "verweise" : ["<t0@example.org>"], "von" : "Eva <eva@example.org>"
+  }
+}
+```
+
+- Adressen stehen als eine Zeile `Name <adresse>`.
+- `richtung` ist `eingang`, `ausgang` oder `entwurf`. Ein Entwurf hat `ordner: "Entwürfe"`, die ID der Mail, auf die er antwortet, in `beantwortetMail` und `vonAgent: true`, wenn ihn ein Agent, ein Chat oder das Terminal geschrieben hat; Anhänge stecken wie sonst in seiner `.eml`. Beim Senden verschwindet er, die gesendete Mail tritt an seine Stelle. Gesendetes hat `ordner: "Gesendet"`, `bcc` und `erledigt: true`.
+- `text` ist der Klartext der Mail. Hatte sie nur HTML, ist er daraus gewonnen (`ausHTML: true`), ohne Web-Ansicht und ohne etwas nachzuladen.
+- `anhaenge` nennt nur Namen, Typ und Größe; die Anhänge selbst stecken in der `.eml`.
+- `erledigt`, `gelesen` und `beantwortet` (die ID der Antwort) gelten nur in der Bibliothek; beim Anbieter bleibt die Mail, wie sie ist. War sie dort beim Abholen schon gelesen, kommt sie mit `gelesen: true`. Fehlt `gelesen` (ältere Mails), zählt Erledigtes und Gesendetes als gelesen.
+- Bei `applemail` ist `uid` die Nummer, die Apple Mail der Mail gibt, und `uidValidity` 0. Baut Mail seinen Index neu auf, erkennt die App Mails an der `messageID`.
+- `antwortAuf` und `verweise` halten den Verlauf zusammen.
+- Von einer Mail über 25 MB steht nur der Kopf in der `.eml`, und `text` sagt das.
+
+Mit Git bleiben die Mails außerhalb des Verlaufs (`/E-Mail/*/Mails/` in `.gitignore`), die Konten nicht.
+
 ## Tresor
 
 Ein **Tresor** ist eine mit AES-256 verschlüsselte Bibliothek, für Sicherungen in iCloud oder auf Laufwerken, die andere lesen können. Er ist ein Paket `Name.llmdtresor` (Typ `app.llmdesigner.vault`) mit zwei Dingen:
@@ -666,4 +720,4 @@ Verschlüsseln kopiert die Bibliothek mit `ditto` in das Image, prüft Anzahl un
 
 ## Git
 
-Ist Git eingeschaltet, ist die Bibliothek selbst das Repository (`.git/` im Paket). Die App legt `.gitignore` und `.gitattributes` an; beide darf man ändern. Nicht versioniert werden `Einstellungen.plist` (enthält API-Schlüssel), `Chats/`, `ChatFolders.json`, `Attachments/`, `Personas/`, `SidebarStacks.json`, `llmd.token`/`llmd.sock`, `Podcasts/*/Schnipsel/`, `AgentSteps/Protokolle/`, die Schnappschüsse von Aufträgen und Dateien über 50 MB (die App trägt sie unter einer eigenen Überschrift in `.gitignore` ein). Commits der App haben unter dem Betreff eine Zeile je Ding (`- Dokument „Hausarbeit“: 2 Absätze geändert`); Commits von Agenten (AgentSteps) zusätzlich die Trailer `Auftrag:`, `Schritt:` und `Lauf:`; jeder Lauf arbeitet auf einem Branch `agent/‹titel›-‹kurz-id›`, der am Ende mit einem Merge-Commit zurückkommt. Ein optionaler `pre-commit`-Hook ruft `llmd git flush` auf; die App selbst ruft Git immer ohne Hooks auf. In `.git/config` steht der Merge-Treiber der App (`merge.llmd.driver = "…/Contents/Helpers/llmd" git merge-file %O %A %B %P`), den `.gitattributes` für `Documents/*.md` und `*.json` nennt; fehlt er (Klon auf einem anderen Mac), führt Git zeilenweise zusammen, und die App repariert Dateien mit Konfliktmarken beim nächsten Lesen. Den Wert schreibt die App bei jedem Start selbst; andere Programme startende Einstellungen in `.git/config` lehnt sie ab.
+Ist Git eingeschaltet, ist die Bibliothek selbst das Repository (`.git/` im Paket). Die App legt `.gitignore` und `.gitattributes` an; beide darf man ändern. Nicht versioniert werden `Einstellungen.plist` (enthält API-Schlüssel), `Chats/`, `ChatFolders.json`, `Attachments/`, `Personas/`, die Mails unter `E-Mail/*/Mails/` (auch in Repositories von vorher: die App trägt die Regel beim Start einmal nach), `SidebarStacks.json`, `llmd.token`/`llmd.sock`, `Podcasts/*/Schnipsel/`, `AgentSteps/Protokolle/`, die Schnappschüsse von Aufträgen und Dateien über 50 MB (die App trägt sie unter einer eigenen Überschrift in `.gitignore` ein). Commits der App haben unter dem Betreff eine Zeile je Ding (`- Dokument „Hausarbeit“: 2 Absätze geändert`); Commits von Agenten (AgentSteps) zusätzlich die Trailer `Auftrag:`, `Schritt:` und `Lauf:`; jeder Lauf arbeitet auf einem Branch `agent/‹titel›-‹kurz-id›`, der am Ende mit einem Merge-Commit zurückkommt. Ein optionaler `pre-commit`-Hook ruft `llmd git flush` auf; die App selbst ruft Git immer ohne Hooks auf. In `.git/config` steht der Merge-Treiber der App (`merge.llmd.driver = "…/Contents/Helpers/llmd" git merge-file %O %A %B %P`), den `.gitattributes` für `Documents/*.md` und `*.json` nennt; fehlt er (Klon auf einem anderen Mac), führt Git zeilenweise zusammen, und die App repariert Dateien mit Konfliktmarken beim nächsten Lesen. Den Wert schreibt die App bei jedem Start selbst; andere Programme startende Einstellungen in `.git/config` lehnt sie ab.

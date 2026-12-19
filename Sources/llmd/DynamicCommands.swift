@@ -103,6 +103,10 @@ enum DynamicCommand {
         case "boolean":
             guard text == "true" || text == "false" else { throw UsageError(message: "--\(option) braucht true oder false.") }
             return .bool(text == "true")
+        case "array" where schema?.items?.type == "string":
+            // One word is the usual case (`--to kai@example.org`); several are a JSON list.
+            if case .array(let list)? = try? JSONValue.parse(text) { return .array(list) }
+            return .array([.string(text)])
         case "array", "object":
             guard let value = try? JSONValue.parse(text) else { throw UsageError(message: "--\(option) braucht JSON.") }
             return value

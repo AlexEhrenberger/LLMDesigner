@@ -61,6 +61,6 @@ extension AppModel {
     /// book, or Learning Studio once it was used (the one empty studio every library starts with doesn't count).
     var hasCollections: Bool {
         !projects.projects.isEmpty || !stories.worlds.isEmpty || !financeAccounts.accounts.isEmpty || learning.isInUse
-            || !calendars.records.isEmpty || !addressBooks.records.isEmpty
+            || !calendars.records.isEmpty || !addressBooks.records.isEmpty || !email.accountList.isEmpty
     }
 }

@@ -52,6 +52,7 @@ enum ChatToolGroups {
         ("finance.core", "FinanceStudio: Kontostand, Buchungen, Planung (private Daten)"),
         ("calendar.core", "Kalender: Termine, freie Zeiten (private Daten)"),
         ("contacts.core", "Adressbuch: Kontakte, Geburtstage (private Daten)"),
+        ("email.core", "E-Mail: Mails abholen, lesen, Entwürfe schreiben (private Daten, Senden nur mit deiner Bestätigung)"),
         ("podcast.core", "PodcastStudio: Podcasts"),
         ("chat.core", "Andere Chats und Personas fragen"),
         ("chat.private", "Gedächtnis und Persona-Dateien (fragt immer)"),
@@ -84,6 +85,8 @@ enum ChatToolGroups {
                           "calendar.event.delete", "calendar.free", "calendar.studio.open"],
         "contacts.core": ["contacts.books.list", "contacts.contact.list", "contacts.contact.read", "contacts.contact.add", "contacts.contact.update",
                           "contacts.birthdays", "contacts.studio.open"],
+        "email.core": ["email.accounts.list", "email.fetch", "email.mails.list", "email.mail.read", "email.mail.mark", "email.draft.create",
+                       "email.draft.update", "email.draft.send", "email.send", "email.reply", "email.studio.open"],
         "learning.core": ["learning.overview", "learning.course.list", "learning.course.read", "learning.course.create", "learning.card.add",
                           "learning.card.addMany", "learning.due", "learning.review", "learning.stats", "learning.pause", "learning.studio.open"],
         "chat.core": ["chat.list", "chat.ask", "chat.read", "persona.list", "skill.list"],
@@ -123,7 +126,7 @@ struct ChatActionTools {
         let wanted = Set(groups.flatMap { ChatToolGroups.members[$0] ?? [] })
         self.registry = registry
         chatID = chat.id
-        actions = registry.descriptors.filter { wanted.contains($0.id) && !(excludingFinance && FinanceFirewall.isFinanceAction($0.id)) }
+        actions = registry.descriptors.filter { wanted.contains($0.id) && !(excludingFinance && FinanceFirewall.isLockedAction($0.id)) }
         guard !actions.isEmpty else { return nil }
     }
 

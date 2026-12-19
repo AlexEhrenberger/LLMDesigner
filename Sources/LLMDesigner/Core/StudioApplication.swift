@@ -3,7 +3,7 @@ import Foundation
 /// Applications next to the chat where the model helps with a piece of work. Only the menu exists so far;
 /// Writer Studio comes first.
 enum StudioApplication: String, CaseIterable, Identifiable {
-    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, bakery, finance, calendar, contacts, git, agents
+    case writer, citation, presenter, stories, notes, projects, podcast, data, research, learning, bakery, finance, calendar, contacts, email, git, agents
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .finance: "FinanceStudio"
         case .calendar: "Kalender"
         case .contacts: "Adressbuch"
+        case .email: "E-Mail"
         case .git: "Git Studio"
         case .agents: "AgentSteps"
         }
@@ -44,6 +45,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .finance: "eurosign.circle"
         case .calendar: CalendarBook.defaultSymbol
         case .contacts: AddressBook.defaultSymbol
+        case .email: "envelope"
         case .git: "arrow.triangle.branch"
         case .agents: AgentTask.symbol
         }
@@ -64,6 +66,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .finance: "FinanceStudio – Kontostand, Buchungen und Planung"
         case .calendar: "Kalender – Termine und Geburtstage"
         case .contacts: "Adressbuch – Kontakte mit Telefon, E-Mail und Anschrift"
+        case .email: "E-Mail – Postfach für Gmail, Apple Mail und Exchange"
         case .git: "Git Studio – Versionen und Branches"
         case .agents: "AgentSteps – Agenten, Aufgaben und Zeitpläne"
         default: title
@@ -89,6 +92,7 @@ enum StudioApplication: String, CaseIterable, Identifiable {
         case .finance: "Kontostand, Einnahmen und Ausgaben, Fixkosten und Sparziele"
         case .calendar: "Termine in Monat, Woche und Liste, mit Wiederholungen und Geburtstagen"
         case .contacts: "Kontakte mit Telefon, E-Mail, Anschrift und Geburtstag"
+        case .email: "Mails aus Gmail, Apple Mail und Exchange lesen und beantworten"
         case .git: "Commits, Branches und der Baum der Versionen"
         case .agents: "Agentische Aufgaben planen, takten und beobachten"
         }

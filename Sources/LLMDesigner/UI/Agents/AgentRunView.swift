@@ -239,6 +239,29 @@ struct AgentRunView: View {
     }
 }
 
+/// The whole text the person vouches for by agreeing, such as a mail that would go out. Never abridged: what stands
+/// behind an excerpt would pass unread.
+struct AgentQuestionFullText: View {
+    let text: String
+    var height: CGFloat = 260
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.system(size: 11.5, design: .monospaced))
+                .foregroundStyle(Theme.textPrimary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+        }
+        .frame(maxHeight: height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.ink.opacity(0.04)))
+        Text("Das ist alles, was hinausgeht (\(text.count) Zeichen).")
+            .font(.system(size: 10.5))
+            .foregroundStyle(Theme.textTertiary)
+    }
+}
+
 /// A call that waits for the person: what, on what, and why. Only here (and in the power access) is it answered.
 struct AgentQuestionCard: View {
     @Environment(AppModel.self) private var app
@@ -256,7 +279,9 @@ struct AgentQuestionCard: View {
                 Text("Ziel: \(target)").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).textSelection(.enabled).lineLimit(compact ? 2 : 6)
             }
             Text("Action: \(question.action)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.textTertiary)
-            if !compact, let detail = question.detail {
+            if let text = question.fullText {
+                AgentQuestionFullText(text: text, height: compact ? 150 : 260)
+            } else if !compact, let detail = question.detail {
                 Text(detail).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.textSecondary).textSelection(.enabled)
                     .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Theme.ink.opacity(0.04)))
             }

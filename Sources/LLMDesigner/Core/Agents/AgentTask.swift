@@ -404,16 +404,19 @@ struct AgentQuestion: Codable, Hashable, Sendable {
     var summary: String
     var target: String?
     var detail: String?
+    /// The whole text, when agreeing means having read it (a mail that would go out).
+    var fullText: String?
     var reason: String
     var since = Date()
 
-    private enum CodingKeys: String, CodingKey { case action, summary = "beschreibung", target = "ziel", detail = "daten", reason = "grund", since = "seit" }
+    private enum CodingKeys: String, CodingKey { case action, summary = "beschreibung", target = "ziel", detail = "daten", fullText = "ganzerText", reason = "grund", since = "seit" }
 
     init(_ request: ApprovalRequest) {
         action = request.action
         summary = request.summary
         target = request.target
         detail = request.detail
+        fullText = request.fullText
         reason = request.reason
     }
 
@@ -423,6 +426,7 @@ struct AgentQuestion: Codable, Hashable, Sendable {
         summary = c.soft(.summary, "")
         target = try? c.decodeIfPresent(String.self, forKey: .target)
         detail = try? c.decodeIfPresent(String.self, forKey: .detail)
+        fullText = try? c.decodeIfPresent(String.self, forKey: .fullText)
         reason = c.soft(.reason, "")
         since = c.soft(.since, Date())
     }

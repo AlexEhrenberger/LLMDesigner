@@ -36,6 +36,8 @@
     <string>LLM Designer nutzt das Mikrofon für das Diktat. Die Spracherkennung läuft auf diesem Mac.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>LLM Designer wandelt deine Sprache auf diesem Mac in Text um.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>LLM Designer holt Mails aus Apple Mail und sendet dort die Mails, die du bestätigt hast.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>LLM Designer verbindet sich mit deinem LM-Studio-Server im lokalen Netzwerk.</string>
     <key>UTExportedTypeDeclarations</key>

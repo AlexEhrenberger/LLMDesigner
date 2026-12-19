@@ -29,6 +29,7 @@ flowchart LR
         PO["PodcastStudio"]
         KA["Kalender"]
         AD["Adressbuch"]
+        EM["E-Mail"]
     end
     subgraph Rechts["Panel"]
         O["Inhalt · Lesezeichen · Quellen"]
@@ -36,7 +37,7 @@ flowchart LR
         PW["Power-Zugriff"]
     end
     C --> CH & W & PR & PO & NO
-    CO --> PJ & ST & KA & AD
+    CO --> PJ & ST & KA & AD & EM
     Mitte <-->|"Text ziehen"| PW
 ```
 
@@ -50,7 +51,7 @@ Ganz oben steht **Agenten**: ein Terminal, das ein Strich in zwei Hälften teilt
 
 Darunter liegen die **Applikationen** als Kacheln, mit Symbol, Name und einer Zeile, wofür sie da sind. Ein Klick wirkt wie im Menü „Neu“: Writer Studio legt ein Dokument an, Presenter Studio eine Präsentation, die anderen öffnen ihr Studio.
 
-Ganz unten steht **Zuletzt geöffnet**, das Neueste zuerst: Dokumente, Präsentationen, Notes, Recherchen, Podcasts, CodeBakerys, Projekte, Romanwelten, Kalender, Adressbücher, Learning Studios, Konten und Studios ohne eigene Einträge (Citation, Data, Git, AgentSteps). Jede Zeile zeigt den heutigen Namen, die Art und wann es offen war; ein Klick öffnet es dort, wo es war. Was gelöscht ist, fällt heraus. Ein Studio, das man nur kurz auf dem Weg zu einem Eintrag offen hatte (etwa die Übersicht der Notes), steht nicht zusätzlich da. Gezählt wird, was die Arbeitsfläche zeigt, gleich ob man es selbst, eine Action oder ein Agent geöffnet hat. „Liste leeren“ leert nur die Liste; ⌘Z holt sie zurück. Konten sind gesperrt, solange CometAPI die Quelle ist.
+Ganz unten steht **Zuletzt geöffnet**, das Neueste zuerst: Dokumente, Präsentationen, Notes, Recherchen, Podcasts, CodeBakerys, Projekte, Romanwelten, Kalender, Adressbücher, Learning Studios, Konten und Studios ohne eigene Einträge (Citation, Data, E-Mail, Git, AgentSteps). Jede Zeile zeigt den heutigen Namen, die Art und wann es offen war; ein Klick öffnet es dort, wo es war. Was gelöscht ist, fällt heraus. Ein Studio, das man nur kurz auf dem Weg zu einem Eintrag offen hatte (etwa die Übersicht der Notes), steht nicht zusätzlich da. Gezählt wird, was die Arbeitsfläche zeigt, gleich ob man es selbst, eine Action oder ein Agent geöffnet hat. „Liste leeren“ leert nur die Liste; ⌘Z holt sie zurück. Konten sind gesperrt, solange CometAPI die Quelle ist.
 
 **Neuer Chat** (⌘N, Stift-Menü) zeigt dagegen die leere Chatseite ohne Kacheln und Liste.
 
@@ -58,7 +59,7 @@ Ganz unten steht **Zuletzt geöffnet**, das Neueste zuerst: Dokumente, Präsenta
 
 Das Stift-Symbol oben in der Seitenleiste (und in den Titelleisten, wenn die Seitenleiste zu ist) öffnet ein Menü: **Neuer Chat** und alle Applikationen – Writer Studio (neues Dokument), Citation Studio, Presenter Studio (neue Präsentation), Stories Studio, Note (neue ToDo-Liste), PodcastStudio (neuer Podcast), Rechercherista (neue Recherche), CodeBakery (neues Web-Projekt) und Projekt (neue Projektseite). Darunter „Präsentation aus Dokument …“.
 
-**Collections** heißt die Kategorie über den Ordnern (früher „Projekte“). Dort steht, was viele andere Dinge zusammenhält: jedes **Projekt**, jedes **Learning Studio** (etwa „Studium“ und „Sprachen“), jede **Romanwelt** von Stories Studio, jedes **Konto** von FinanceStudio, jeder **Kalender** und jedes **Adressbuch**, jeweils mit eigenem Symbol. Ein Klick öffnet es im passenden Studio; das Plus legt ein neues Projekt, Learning Studio, eine Romanwelt, ein Konto, einen Kalender oder ein Adressbuch an; Rechtsklick benennt um, ändert Symbol und Farbe oder löscht (ein Learning Studio und ein Konto bleiben immer übrig). Solange CometAPI die Quelle ist, sind die Konten gesperrt.
+**Collections** heißt die Kategorie über den Ordnern (früher „Projekte“). Dort steht, was viele andere Dinge zusammenhält: jedes **Projekt**, jedes **Learning Studio** (etwa „Studium“ und „Sprachen“), jede **Romanwelt** von Stories Studio, jedes **Konto** von FinanceStudio, jeder **Kalender**, jedes **Adressbuch** und jedes **E-Mail-Konto**, jeweils mit eigenem Symbol. Ein Klick öffnet es im passenden Studio; das Plus legt ein neues Projekt, Learning Studio, eine Romanwelt, ein Konto, einen Kalender oder ein Adressbuch an; Rechtsklick benennt um, ändert Symbol und Farbe oder löscht (ein Learning Studio und ein Konto bleiben immer übrig). Solange CometAPI die Quelle ist, sind die Konten gesperrt.
 
 **Notes und Recherchen** stehen wie Chats, Dokumente, Präsentationen und Podcasts in der Seitenleiste: nach Datum, in Ordnern (hineinziehen oder „In Ordner verschieben“), in der Suche und in den automatischen Stapeln. Ein Klick öffnet sie im Notes-Studio bzw. in Rechercherista; die Studios selbst haben keine eigene Liste mehr, ohne Auswahl zeigen sie eine Übersicht aller Notes bzw. Recherchen. Der Power-Zugriff zeigt sie wie bisher.
 
@@ -378,6 +379,41 @@ Eine **CodeBakery** ist ein Paket für ein kleines Web-Projekt: HTML, CSS, JavaS
 
 Alles liegt als echte Dateien in der Bibliothek, siehe [Speicherformate](speicherformate.md#codebakery).
 
+## E-Mail
+
+Das **Postfach** zeigt die Mails aus **Gmail**, **Apple Mail**, **Outlook/Exchange** und **iCloud-Mail** an einer Stelle und sendet neue. Öffnen: „Neu“ → E-Mail, eine Kachel der Startseite oder ein Konto unter Collections in der Seitenleiste (die Zahl daneben ist, was ungelesen ist).
+
+- **Ordner**: Eingang, Erledigt, Entwürfe, Gesendet; darunter die Konten, einzeln oder alle zusammen. Das sind Ansichten in der Bibliothek, nicht die Ordner beim Anbieter.
+- **Liste**: Absender, Betreff, Anfang des Textes, Zeit; ungelesene mit Punkt, dazu Zeichen für Anhang, beantwortet und „von einem Agenten“. Suche nach Absender, Betreff und Text, Filter „Ungelesen“, ↑ und ↓ zum Blättern, unten „Ältere Mails laden“.
+- **Lesen**: Absender immer mit Adresse, alle Empfänger zum Aufklappen, die Mail so gestaltet wie gesendet oder als reiner Text.
+  - **Bilder aus dem Internet** lädt die App erst auf „Bilder laden“, denn sie verraten dem Absender, dass die Mail geöffnet wurde. Skripte laufen nie.
+  - Ein **Link** zeigt erst seine wirkliche Adresse und öffnet sich dann im Browser.
+  - **Anhänge** sichert man einzeln oder alle zusammen; macOS prüft sie danach wie Dateien aus dem Internet.
+- **Erledigt** nimmt eine Mail aus dem Eingang und zeigt die nächste. Gelesen und erledigt gelten nur hier; beim Anbieter bleibt alles, wie es ist.
+- **Schreiben** (⇧⌘N), **Antworten** (⌘R), **Allen antworten** (⇧⌘R), **Weiterleiten**: mit Cc, Bcc, Anhängen (auch hineingezogen, zusammen höchstens 18 MB) und Vorschlägen aus den Adressbüchern und früheren Mails. **Senden** mit ⌘↩. Was man nicht sendet, bleibt als Entwurf liegen. Mails gehen als Text hinaus.
+- **Abholen** geschieht beim Öffnen und danach alle fünf Minuten, solange das Postfach offen ist, oder mit dem Pfeil oben. Beim ersten Mal kommen die neuesten 50 Mails des Posteingangs.
+
+In schmalen Fenstern werden die Ordner zum Menü über der Liste, ganz schmal steht entweder die Liste oder die Mail da.
+
+**Konten** richtet man im Postfach oder in den Einstellungen unter „E-Mail“ ein, dort auch Absendername und Signatur:
+
+| Anbieter | Was man braucht |
+|---|---|
+| **Gmail** | ein **App-Passwort** von myaccount.google.com/apppasswords; die Bestätigung in zwei Schritten muss an sein |
+| **Apple Mail** | nichts weiter: Die App nimmt ein Postfach, das im Programm Apple Mail eingerichtet ist. macOS fragt einmal, ob sie Mail steuern darf. **Der einfachste Weg zu einem Exchange-Postfach einer Hochschule oder Firma**, weil deren Administratoren fremde Programme meist nicht zulassen |
+| **Outlook / Exchange** | die Anmeldung bei Microsoft im Browser und die Client-ID einer eigenen App-Registrierung in Microsoft Entra; der Dialog erklärt die Schritte |
+| **iCloud-Mail** | ein App-Passwort von account.apple.com |
+
+Die App prüft ein App-Passwort beim Server, bevor sie es behält. Passwörter und Tokens liegen im **Schlüsselbund**, nie in der Bibliothek.
+
+**Chats, Agenten und das Terminal** arbeiten mit denselben Mails (Werkzeuggruppe „E-Mail“, `llmd email …`): abholen, lesen, abhaken, **Entwürfe schreiben**. Ein Entwurf von einem Agenten ist im Postfach gekennzeichnet.
+
+- **Senden braucht immer deine Bestätigung.** Entweder drückst du im Postfach selbst „Senden“, oder ein Dialog zeigt die ganze Mail mit allen Empfängern und fragt. Das gilt auch für Agenten und für Chats, die sonst alles ohne Rückfrage dürfen, und **lässt sich nirgends abschalten**.
+- Wer außerhalb der App Mails liest, wird jedes Mal gefragt. Über MCP sind Mails gesperrt.
+- Solange CometAPI die Quelle ist, erreicht keine Mail ein Modell, auch nicht als Bildschirmfoto.
+
+Katalog: [E-Mail-Actions](plan/EMail-Actions.md).
+
 ## AgentSteps
 
 Agenten, die allein arbeiten: Neu → **AgentSteps** öffnet das Dashboard. Links stehen, was gerade läuft, was auf dich wartet, die Aufgaben und Orchestratoren und die letzten Läufe; rechts der Baukasten einer Aufgabe, der Editor eines Orchestrators, die Zeitleiste eines Laufs oder der Chat für eine neue Aufgabe; unten läuft das **Agentenprotokoll** wie in einem Terminal mit. Jede Zeile nennt den Agenten mit seiner Nummer in eigener Farbe („Agent 1 · schritt · Recherche …“, „Agent 2 · schritt · Lernkurs …“), damit man auseinanderhält, wer was tut, wenn mehrere arbeiten; der Orchestrator steht in Orange. Neben den Läufen von AgentSteps stehen auch die übrigen KI-Agenten (Chat-Antworten, Recherchen, Podcasts …) mit Beginn und Ende im Protokoll.
@@ -425,6 +461,7 @@ Der Blitz in der Titelleiste (⌥⌘J) verwandelt das rechte Panel in **kompakte
 | Finanzen | Kontostand, Monat, letzte Buchungen (suchbar), Sparziele, Projekte, was frei bleibt; Buchung von Hand | – | eine Buchung, den Kontostand oder ein Sparziel als Textzeile |
 | Kalender | die nächsten zwei Wochen aus allen Kalendern mit Geburtstagen (Suche: ein Jahr zurück, zwei voraus); neuer Termin mit Titel und Zeit | – | ein Termin als Zeile „Fr, 04.12.2026, 09:30–10:15: Zahnarzt (Praxis)“ |
 | Kontakte | alle Adressbücher, Geburtstage der nächsten zwei Wochen; ein Kontakt mit Nummern, E-Mail, Anschriften | – | eine Nummer, Adresse oder E-Mail; der ganze Kontakt als Briefkopf |
+| E-Mail | die offenen Mails aller Konten (Suche: alle außer Entwürfen); eine Mail mit Absender und Text | – | den Text der Mail |
 | Skills | alle Skills nach Ordnern (eingeschaltete hervorgehoben); ein Skill mit Kurzbeschreibung und Anweisungen, „Im Chat einschalten“, „Neuer Chat“ | – (ein Skill ist ein Systemprompt; gezogener Text kann aus fremden Quellen stammen) | Anweisungen als Text |
 | Personas | alle Personas mit Bild; eine Persona mit Biografie und Verhalten, „Mit … chatten“ | – | Biografie oder Verhalten als Text |
 
@@ -449,6 +486,6 @@ sequenceDiagram
 
 ## Bibliotheken
 
-Alles – Chats, Dokumente, Bilder, Personas, Gedächtnis, Skills, Zitate, Romanwelten, Notes, Projekte, Podcasts, Einstellungen – liegt in einer **Bibliothek** (`Name.llmdlibrary`). Unten links wechselt man zwischen Bibliotheken; sie sehen nichts voneinander. Details: [Speicherformate](speicherformate.md).
+Alles – Chats, Dokumente, Bilder, Personas, Gedächtnis, Skills, Zitate, Romanwelten, Notes, Projekte, Podcasts, abgeholte Mails, Einstellungen – liegt in einer **Bibliothek** (`Name.llmdlibrary`). Unten links wechselt man zwischen Bibliotheken; sie sehen nichts voneinander. Details: [Speicherformate](speicherformate.md).
 
 **Tresor**: Im Bibliotheksmenü unten links verschlüsselt „Als Tresor verschlüsseln …“ die ganze Bibliothek mit **AES-256**. Sie zieht in ein verschlüsseltes Disk-Image in einem Paket `Name.llmdtresor`; das unverschlüsselte Original kommt danach in den Papierkorb (leeren, damit der Klartext weg ist). Den Schlüssel leitet nur LLM Designer aus deinem Passwort ab: Außerhalb der App ist der Tresor nicht lesbar, auch der Finder öffnet ihn mit dem Passwort nicht. Beim Öffnen fragt die App nach dem Passwort; solange die Bibliothek offen ist, ist sie unsichtbar eingebunden, beim Wechseln oder Beenden wird sie wieder gesperrt. Im Menü stehen dann „Sicherung anlegen …“ (eine verschlüsselte Kopie, z. B. nach iCloud Drive), „Passwort ändern …“ und „Unverschlüsselte Kopie anlegen …“. Ein vergessenes Passwort lässt sich nicht wiederherstellen; kein Befehl, keine Action und kein Modell bekommt es je zu sehen.

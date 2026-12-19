@@ -1023,6 +1023,7 @@ extension AppModel {
         case "finance": openFinanceStudio()
         case "calendar": openCalendarStudio(calendar: id)
         case "contacts": openContactsStudio(book: id)
+        case "email": openEmailStudio(mail: id)
         case "citation": openCitationStudio(showing: id)
         default: break
         }
