@@ -201,7 +201,7 @@ struct ChatConversationStartAction: LLMDAction {
     }
     typealias Output = OKOutput
     static let descriptor = ActionDescriptor(
-        id: "chat.conversation.start", summary: "Startet den Gesprächsmodus in einem Chat; das Mikrofon geht an, darum fragt es immer", kind: .write, security: .localWrite,
+        id: "chat.conversation.start", summary: "Startet den Gesprächsmodus in einem Chat, in einem eigenen Fenster; das Mikrofon geht an, darum fragt es immer", kind: .write, security: .localWrite,
         input: .object(["chat": chatReference]), output: .freeObject()
     )
     static func preflight(_ args: Args, context: ActionContext) throws -> ActionPreflight {
@@ -211,9 +211,9 @@ struct ChatConversationStartAction: LLMDAction {
     }
     static func run(_ args: Args, context: ActionContext) async throws -> Output {
         let app = context.app
-        if let reference = args.chat { app.selectChat(try app.actionChat(reference).id) }
-        guard app.canStartConversation else { throw RPCError.unavailable("Der Gesprächsmodus lässt sich gerade nicht starten.") }
-        app.startConversation()
+        let chat = try args.chat.map { try app.actionChat($0).id }
+        guard app.canStartConversation(in: chat ?? app.mainWindowChatID) else { throw RPCError.unavailable("Der Gesprächsmodus lässt sich gerade nicht starten.") }
+        app.startConversation(in: chat)
         return OKOutput()
     }
 }

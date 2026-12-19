@@ -8,7 +8,6 @@ struct LLMDesignerApp: App {
 
     var body: some Scene {
         Window("LLM Designer", id: "main") {
-            // The minimum size comes from RootView: conversation mode makes the window narrow.
             RootView()
                 .environment(session.app)
                 .environment(session)
@@ -34,6 +33,20 @@ struct LLMDesignerApp: App {
         .defaultSize(width: Theme.powerWidth, height: 640)
         .defaultPosition(.topTrailing)
         .restorationBehavior(.disabled)
+
+        // Speaking with the model in a chat, beside the main window (see `ConversationSession`). Without a menu entry: a
+        // conversation is started from a chat, and the window comes with it.
+        Window("Gespräch", id: ConversationWindow.id) {
+            ConversationWindowView()
+                .environment(session.app)
+                .environment(session)
+                .id(ObjectIdentifier(session.app))
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 360, height: 560)
+        .defaultPosition(.trailing)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         // Talking with the agents: a small black window with the avatar (see `VoiceChat`).
         Window("Voice-Chat", id: VoiceChatWindow.id) {
@@ -133,8 +146,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { ActionHub.shared?.stop() }
-        // The narrow conversation window must not become the size the app opens with next time.
-        MainWindow.restoreBeforeQuit()
     }
 }
 
@@ -327,7 +338,7 @@ struct AppCommands: Commands {
             }
             Button(app.isDictating ? "Diktat beenden" : "Diktieren") { app.toggleDictation(intoMiniChat: app.miniChat.isKey) }
                 .keyboardShortcut("d")
-                .disabled(!app.isDictationAvailable || app.conversation != nil)
+                .disabled(!app.isDictationAvailable)
             Button(app.conversation == nil ? "Gesprächsmodus" : "Gesprächsmodus beenden") { app.toggleConversation() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(app.conversation == nil && !app.canStartConversation)

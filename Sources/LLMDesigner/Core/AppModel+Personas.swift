@@ -286,6 +286,7 @@ extension AppModel {
         guard let persona = persona(id) else { return }
         let name = persona.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = name.isEmpty ? "Hallo! Schön, dich kennenzulernen." : "Hallo, ich bin \(name). Schön, dich kennenzulernen."
+        muteConversation()
         speechReader.speak(text, voice: voice(of: persona), rate: speechRate)
         speakingMessageID = id
         speechState = speechReader.state

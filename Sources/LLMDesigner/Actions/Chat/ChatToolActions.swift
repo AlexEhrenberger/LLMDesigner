@@ -9,6 +9,7 @@ extension ActionRegistry {
         register(ChatToolsApprovalAction.self)
         register(ChatToolsLogAction.self)
         register(ChatToolsUndoTurnAction.self)
+        registerChatLinkActions()
     }
 }
 
@@ -118,12 +119,18 @@ struct ChatActionTools {
     let registry: ActionRegistry
     let chatID: Chat.ID
     let actions: [ActionDescriptor]
+    /// What the person linked with the chat, and the tools it has only for that.
+    let linked: [LinkedItem]
+    let onlyForLinks: Set<String>
 
     /// `excludingFinance`: the model answers from outside this Mac, so FinanceStudio's tools aren't even offered.
-    init?(registry: ActionRegistry, chat: Chat, excludingFinance: Bool = false) {
-        let groups = chat.actionGroups ?? []
-        guard !groups.isEmpty else { return nil }
-        let wanted = Set(groups.flatMap { ChatToolGroups.members[$0] ?? [] })
+    init?(registry: ActionRegistry, chat: Chat, linked: [LinkedItem] = [], excludingFinance: Bool = false) {
+        let chosen = Set((chat.actionGroups ?? []).flatMap { ChatToolGroups.members[$0] ?? [] })
+        let forLinks = ChatLinkTools.actions(for: linked)
+        let wanted = chosen.union(forLinks)
+        guard !wanted.isEmpty else { return nil }
+        self.linked = linked
+        onlyForLinks = forLinks.subtracting(chosen)
         self.registry = registry
         chatID = chat.id
         actions = registry.descriptors.filter { wanted.contains($0.id) && !(excludingFinance && FinanceFirewall.isLockedAction($0.id)) }
@@ -154,6 +161,11 @@ struct ChatActionTools {
     }
 
     var systemHint: String {
+        guard !linked.isEmpty else { return toolHint }
+        return toolHint + "\n" + ChatLinkTools.hint(for: linked)
+    }
+
+    private var toolHint: String {
         """
         Du kannst in dieser App handeln: Die Werkzeuge lesen und ändern Dokumente, Folien, Quellen und Romanwelten. Lies erst, was du ändern willst. Ändere nur, was die Person verlangt hat. \
         Wird etwas abgelehnt, versuche es nicht auf anderem Weg, sondern sage es der Person.
@@ -174,10 +186,17 @@ struct ChatActionTools {
             step.error = "Keine gültigen Parameter"
             return (step, "Fehler: Die Parameter sind kein gültiges JSON.")
         }
+        step.section = (args["doc"] ?? args["deck"] ?? args["world"] ?? args["source"] ?? args["note"] ?? args["research"])?.stringValue.map(app.titleOfReference)
+        // A tool the chat has only for its links doesn't reach anything else.
+        if onlyForLinks.contains(action.id), !app.linksCover(action.id, args: args, chatID: chatID) {
+            step.status = .failed
+            step.error = "Nicht verknüpft"
+            let names = linked.map { "„\($0.title)“ (\($0.link.kind.parameter): \($0.link.id.uuidString))" }.joined(separator: ", ")
+            return (step, "Nicht ausgeführt: In diesem Chat ist nur Verknüpftes erreichbar: \(names). Gib die ID als Parameter an. Anderes muss die Person erst verknüpfen.")
+        }
         do {
             let result = try await registry.run(action.id, args: args, app: app, channel: .chat, run: chatID.uuidString)
             step.status = .done
-            step.section = args["doc"]?.stringValue ?? args["deck"]?.stringValue ?? args["world"]?.stringValue ?? args["source"]?.stringValue
             var text = result.jsonLine()
             let cut = min(limit, Self.resultLimit)
             if text.count > cut { text = String(text.prefix(cut)) + " […gekürzt]" }
@@ -248,7 +267,7 @@ struct ChatToolsListAction: LLMDAction {
     )
     static func run(_ args: ChatRefArgs, context: ActionContext) async throws -> Output {
         let chat = try context.app.actionChat(args.chat)
-        let tools = ChatActionTools(registry: context.registry, chat: chat, excludingFinance: context.app.financeLocked)?.actions.map(\.id) ?? []
+        let tools = ChatActionTools(registry: context.registry, chat: chat, linked: context.app.linkedItems(of: chat), excludingFinance: context.app.financeLocked)?.actions.map(\.id) ?? []
         var lookups: [String] = []
         if chat.webSearch == true { lookups.append("web") }
         if chat.wikipediaSearch == true { lookups.append("wikipedia") }

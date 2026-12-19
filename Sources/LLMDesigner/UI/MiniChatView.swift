@@ -60,7 +60,7 @@ struct MiniChatView: View {
         .background(Theme.canvas)
         .background(WindowGlass())
         .ignoresSafeArea()
-        .background(MiniChatWindowConfigurator(floats: mini.floats) { mini.isKey = $0 })
+        .background(FloatingWindowConfigurator(floats: mini.floats, onWindow: { MiniChatWindow.window = $0 }, onKeyChange: { mini.isKey = $0 }))
         .tint(Theme.accent)
         .onAppear { mini.isOpen = true }
         .onDisappear {
@@ -108,7 +108,7 @@ private struct MiniChatTopBar: View {
 }
 
 /// The pin: the window stays in front of all others, also while working in the main window or another app.
-private struct FloatToggle: View {
+struct FloatToggle: View {
     let isOn: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -358,12 +358,18 @@ private struct MiniChatNoticeView: View {
 // MARK: Window
 
 /// Like `WindowConfigurator` for the main window: content under the transparent title bar, a black background. It also
-/// keeps the window floating if wanted and reports whether it is the key window (for the Chat menu).
-private struct MiniChatWindowConfigurator: NSViewRepresentable {
+/// keeps the window floating if wanted and reports the window and whether it is the key window (for the Chat menu).
+/// For the small windows beside the main one: the mini chat and the conversation.
+struct FloatingWindowConfigurator: NSViewRepresentable {
     let floats: Bool
-    let onKeyChange: (Bool) -> Void
+    let onWindow: @MainActor (NSWindow) -> Void
+    var onKeyChange: (Bool) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> ConfiguringView { ConfiguringView() }
+    func makeNSView(context: Context) -> ConfiguringView {
+        let view = ConfiguringView()
+        view.onWindow = onWindow
+        return view
+    }
 
     func updateNSView(_ view: ConfiguringView, context: Context) {
         view.onKeyChange = onKeyChange
@@ -371,6 +377,7 @@ private struct MiniChatWindowConfigurator: NSViewRepresentable {
     }
 
     final class ConfiguringView: NSView {
+        var onWindow: (@MainActor (NSWindow) -> Void)?
         var onKeyChange: ((Bool) -> Void)?
         var floats = true {
             didSet { applyLevel() }
@@ -390,7 +397,7 @@ private struct MiniChatWindowConfigurator: NSViewRepresentable {
             window.backgroundColor = .clear
             // Can stand beside a main window in full screen.
             window.collectionBehavior.insert(.fullScreenAuxiliary)
-            MiniChatWindow.window = window
+            onWindow?(window)
             applyLevel()
             for (name, isKey) in [(NSWindow.didBecomeKeyNotification, true), (NSWindow.didResignKeyNotification, false)] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in

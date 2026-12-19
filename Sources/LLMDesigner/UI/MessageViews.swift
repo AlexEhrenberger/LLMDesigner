@@ -106,15 +106,24 @@ private struct UserMessageView: View {
                 }
                 // Always there, faint until hovered: buttons hidden completely did not reliably take clicks.
                 HStack(spacing: 0) {
-                    if !message.content.isEmpty {
-                        CopyButton(text: message.content, help: "Nachricht kopieren")
+                    if let grounding = message.grounding {
+                        Label("Grounding: \(grounding.label)", systemImage: GroundingLevel.symbol)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.trailing, 6)
+                            .help(grounding.summary)
                     }
-                    if let onEdit {
-                        IconButton(systemName: "pencil", help: "Bearbeiten und als neuen Chat abzweigen", size: 12.5, action: onEdit)
+                    HStack(spacing: 0) {
+                        if !message.content.isEmpty {
+                            CopyButton(text: message.content, help: "Nachricht kopieren")
+                        }
+                        if let onEdit {
+                            IconButton(systemName: "pencil", help: "Bearbeiten und als neuen Chat abzweigen", size: 12.5, action: onEdit)
+                        }
                     }
+                    .opacity(hovering ? 1 : 0.35)
+                    .animation(.easeOut(duration: 0.12), value: hovering)
                 }
-                .opacity(hovering ? 1 : 0.35)
-                .animation(.easeOut(duration: 0.12), value: hovering)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

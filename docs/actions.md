@@ -90,6 +90,7 @@ flowchart TB
 - **LaTeX:** Formeln, die Dateien lesen oder Befehle zusammenbauen könnten, werden als Code gesetzt (`LaTeXSafety`).
 - **Anhänge:** Ein Chat mit angehängtem Dokument gilt als fremd und sensibel zugleich (A und B): Inhalt von Dritten, Datei der Person. Websuche und Seitenaufrufe fragen dann wie bei Persona-Dateien, Actions mit Wirkung nach außen ebenso. `chat.document.read` ist über MCP gesperrt.
 - **Immer mit Rückfrage außerhalb der Oberfläche:** Mikrofon, Bildschirmfoto, Vollbild und Vortrag mit Stimme, Modellserver umstellen, Bibliothek wechseln, Anhang in einem anderen Programm öffnen, eine Mail senden oder beantworten. Über Chat, MCP und Agenten auch jede Datei, deren Pfad der Aufrufer nennt (`ActionChannel.asksBeforeReadingFiles`): Bilder, Dokumente, PDFs, Videos, Skills, Persona-Dateien und CSV-Exporte der Bank kommen erst nach dem Ja in die Bibliothek oder vor das Modell, auch wenn die Aufgabe eines Agenten sonst „Änderungen erlauben“ hat.
+- **Verknüpftes:** Nennt ein Aufruf des Chats nur Inhalte, die die Person mit ihm verknüpft hat, gilt die Stufe „erlauben“ (`linksCover`). Die Regeln über Fremdes und Sensibles und die Rückfrage bei Art D bleiben davor.
 - **Agenten (AgentSteps):** Kanal „Agent“, Standard lesen erlaubt, schreiben und destruktiv fragen; jede Aufgabe stellt ein, wie viel sie ohne Rückfrage darf („Änderungen erlauben“ als Vorgabe). Fragen halten nur ihren Lauf an.
 - **Protokoll:** Fenster → „Aktivität von Terminal und Agenten“ zeigt Zeit, Kanal, Lauf, Action, A/B, Entscheidung und Ergebnis, aber keine Inhalte.
 - **Katalog:** Fenster → „Action-Katalog für Agenten“ zeigt alle Actions mit Parametern, Art, A/B, Wirkung und Aufruf.
@@ -101,6 +102,14 @@ Folien-Actions (`presenter.slide.add`, `setText`, `addFromText`, `field.addText`
 ## Dokumente im Chat
 
 `chat.document.attach --chat X --files ~/Bericht.pdf` liest Dokumente ins Eingabefeld (Text, Texterkennung, Abbildungen), `chat.send --with-draft` schickt Eingabefeld-Bilder und -Dokumente mit. `chat.document.list` zeigt die Dokumente eines Chats, `chat.document.read --document Bericht.pdf --part 2` den Text, wie das Modell ihn bekommt, `chat.document.describe` lässt die Abbildungen einmal beschreiben, `chat.document.removeDraft` nimmt eines aus dem Eingabefeld. `chat.read` nennt bei jeder Frage die Namen ihrer Anhänge.
+
+## Grounding
+
+`chat.ask --chat X --text '…' --grounding deep` (ebenso `chat.send`) lässt die App vor der Antwort nachschlagen, nur für diese Frage: `simple` (Wikipedia), `extended` (+ Websuche), `deep` (+ mehrere gelesene Quellen), `thorough` (+ Denken und kritische Diskussion). `chat.read` und `chat.message.read` nennen die Stufe bei der Frage (`grounding`), die Schritte stehen mit `--with-tools` bei der Antwort. Der Lauf gilt danach als fremd (A). Hat er vorher schon Fremdes oder Privates gelesen, fragt die App, weil aus dem Text Suchbegriffe werden.
+
+## Verknüpfungen eines Chats
+
+`chat.links.add --chat X --doc Bericht` (oder `--deck`, `--note`, `--research`) verknüpft Inhalte mit einem Chat, `chat.links.list` zeigt sie, `chat.links.remove` löst sie. Der Chat darf Verknüpftes ohne Rückfrage lesen und ändern. Deshalb geht Hinzufügen und Lösen nur durch die Person (Oberfläche, Terminal; im Terminal mit Rückfrage beim Hinzufügen), nicht über MCP, Chats oder Agenten.
 
 ## Notes
 

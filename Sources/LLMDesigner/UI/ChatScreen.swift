@@ -462,15 +462,22 @@ private struct ComposerArea: View {
     }
 }
 
-/// Under the composer: memory and context of the chat, and on the right a short notice when there is one
-/// (e.g. Qwen TTS not reachable) and the applications menu.
+/// Under the composer: memory and context of the chat, on the right what the chat is linked with and the grounding of the
+/// next message. Below that a short notice when there is one (e.g. Qwen TTS not reachable).
 private struct ComposerFootnote: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(spacing: 12) {
-            ChatSetupBar()
-            Spacer(minLength: 0)
+        VStack(alignment: .trailing, spacing: 5) {
+            ToolbarFlow(spacing: 8, rowSpacing: 6, leading: true) {
+                ChatSetupBar()
+                // Together, so in a narrow window both move to the next row and stay at the right.
+                HStack(spacing: 8) {
+                    LinkButton()
+                    GroundingButton()
+                }
+                .toolbarTrailing()
+            }
             if let notice = app.notice {
                 Text(notice)
                     .font(.system(size: 11))
@@ -478,7 +485,6 @@ private struct ComposerFootnote: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.trailing)
             }
-            ApplicationMenu()
         }
         .padding(.horizontal, 4)
     }

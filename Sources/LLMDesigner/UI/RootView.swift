@@ -7,15 +7,8 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Group {
-            if let session = app.conversation {
-                ConversationView(session: session)
-                    .frame(minWidth: MainWindow.conversationMinSize.width, minHeight: MainWindow.conversationMinSize.height)
-            } else {
-                workspace
-                    .frame(minWidth: 760, minHeight: 520)
-            }
-        }
+        workspace
+            .frame(minWidth: 760, minHeight: 520)
         .background(WindowGlass())
         .overlay(alignment: .top) { ActionFlashBadge() }
         .overlay { VaultActivityOverlay(text: session.vaultActivity) }
@@ -29,6 +22,7 @@ struct RootView: View {
             AIGatePresenter.shared.start(app)
             // The search bar opens the main window with it after the window was closed.
             QuickBarController.shared.openWindow = openWindow
+            ConversationWindow.openWindow = openWindow
         }
         .onChange(of: app.miniChatOpenRequest) { _, request in
             if request != nil { openWindow(id: MiniChatWindow.id) }

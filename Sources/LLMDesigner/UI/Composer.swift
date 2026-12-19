@@ -22,6 +22,8 @@ struct ComposerView: View {
                 DocumentStrip(documents: app.draftDocuments, imports: app.draftDocumentImports, budget: app.draftDocumentBudget,
                               onRemove: app.removeDraftDocument)
             }
+            let linked = app.activeLinkedItems
+            if !linked.isEmpty { LinkStrip(items: linked) }
             ComposerTextView(
                 text: $text,
                 height: $textHeight,
@@ -340,11 +342,12 @@ private struct ConversationButton: View {
     @State private var hovering = false
 
     var body: some View {
-        let available = app.canStartConversation
-        Button { app.startConversation() } label: {
+        let isRunning = app.conversation != nil
+        let available = isRunning || app.canStartConversation
+        Button { if isRunning { ConversationWindow.show() } else { app.startConversation() } } label: {
             Image(systemName: "waveform")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(available ? Theme.textPrimary : Theme.textTertiary)
+                .foregroundStyle(isRunning ? Theme.accent : available ? Theme.textPrimary : Theme.textTertiary)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(hovering && available ? Theme.strongBorder : Theme.elevated))
                 .overlay(Circle().strokeBorder(Theme.border))
@@ -357,7 +360,8 @@ private struct ConversationButton: View {
     }
 
     private var helpText: String {
-        if app.canStartConversation { return "Gesprächsmodus (⇧⌘D): sprechen statt tippen, die Antworten werden vorgelesen" }
+        if app.conversation != nil { return "Ein Gespräch läuft: sein Fenster nach vorn holen" }
+        if app.canStartConversation { return "Gesprächsmodus (⇧⌘D): in einem eigenen Fenster sprechen statt tippen, die Antworten werden vorgelesen" }
         if app.isGenerating { return "Gesprächsmodus: Warte, bis die Antwort fertig ist" }
         return "Gesprächsmodus: Lade zuerst ein Modell in \(app.provider.label)"
     }

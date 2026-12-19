@@ -114,7 +114,7 @@ extension AppModel {
         if model?.acceptsTools ?? false {
             let sources = lookupSources(of: chat)
             let fileTools = PersonaFileTools(persona: persona, documents: shortenedDocuments(of: chat))
-            let actionTools = actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chat) }
+            let actionTools = actionRegistry.flatMap { ChatActionTools(registry: $0, chat: chat, linked: linkedItems(of: chat)) }
             let definitions = WebTools.definitions(for: sources) + (fileTools?.definitions ?? []) + (actionTools?.definitions ?? [])
             // JSON splits into more tokens than prose.
             if !definitions.isEmpty, let json = try? JSONEncoder().encode(definitions) { tools += json.count / 3 }

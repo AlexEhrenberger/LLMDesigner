@@ -26,6 +26,7 @@ extension AppModel {
             if engine.isRunning {
                 await engine.stop()
             } else if dictationStatus == .idle {
+                muteConversation()
                 let writerOpen = sidebarMode == .chats && selectedDocumentID != nil && !intoMiniChat && !intoQuickBar
                 miniChat.receivesDictation = intoMiniChat && !intoQuickBar
                 quickBar.receivesDictation = intoQuickBar
@@ -147,6 +148,7 @@ extension AppModel {
         guard let message = message(messageID) else { return }
         let text = SpeakableText.from(markdown: message.content)
         guard !text.isEmpty else { return }
+        muteConversation()
         speechReader.speak(text, voice: voice(for: chat(holding: messageID)), rate: speechRate)
         speakingMessageID = messageID
         speechState = speechReader.state
@@ -165,6 +167,7 @@ extension AppModel {
         speakingDocumentID = id
         writerSpeechEnded = ended
         speechReader.onProgress = progress
+        muteConversation()
         speechReader.speak(text, voice: voice(of: nil), rate: speechRate)
         speechState = speechReader.state
         if speechReader.state == .stopped {
@@ -183,6 +186,7 @@ extension AppModel {
         guard !text.isEmpty else { return }
         if dictationIntoInstruction || dictationIntoDocument { Task { await stopDictation() } }
         speechReader.stop()
+        muteConversation()
         speechReader.speak(text, voice: voice(of: nil), rate: speechRate)
         speakingMessageID = id
         speechState = speechReader.state

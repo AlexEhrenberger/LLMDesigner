@@ -45,6 +45,8 @@ struct ChatMessage: Identifiable, Codable, Hashable, Sendable {
     var documents: [DocumentAttachment]?
     /// How the strong memory sorted the question before this answer, and what the persona remembered.
     var thalamus: ThalamusTrace?
+    /// How deep the app looks things up for this question (the Grounding button).
+    var grounding: GroundingLevel?
 
     var hasImages: Bool { !(images ?? []).isEmpty }
     var hasDocuments: Bool { !(documents ?? []).isEmpty }
@@ -175,6 +177,8 @@ struct Chat: Identifiable, Codable, Hashable, Sendable {
     var actionGroups: [String]?
     /// How much it may do with them without asking. Nil: everything is asked.
     var actionApproval: ChatToolApproval?
+    /// What the person linked from the library: the chat reads and changes it without asking.
+    var links: [ChatLink]?
 
     /// Whether the user chose the title. Chats from before `hasCustomTitle` existed count as renamed
     /// when their title differs from the one derived from the first message.

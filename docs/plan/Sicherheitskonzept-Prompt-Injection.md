@@ -73,6 +73,10 @@ Ein Lauf ist eine Folge zusammengehöriger Actions mit gemeinsamem A/B-Zustand: 
 
 Ergebnisse mit fremden Inhalten kommen eingerahmt mit zufälliger Kennung zum Modell (`<fremd-a1b2c3>…</fremd-a1b2c3>`). Das ist nur eine Hilfe, kein Schutz; den Schutz leistet 4.2. Der Chat darf sich nicht selbst Nachrichten schicken (Rekursionsschutz).
 
+**Verknüpfungen:** Was die Person mit einem Chat verknüpft, darf er ohne Rückfrage lesen und ändern. Das ersetzt nur Regel 7 (Stufe „erlauben“), die Regeln 2 bis 6 und die Prüfung von Art D gelten weiter. Die Registry prüft jeden Aufruf gegen die Verknüpfungen im Augenblick des Aufrufs: Alle genannten Inhalte müssen verknüpft sein, ein Titel zählt nur, wenn er nichts anderes meinen kann. Werkzeuge, die der Chat nur wegen einer Verknüpfung hat, lehnen anderes ab. Verknüpfungen anlegen und lösen kann nur die Person.
+
+**Grounding:** Was die App nachschlägt, setzt A im Lauf des Chats, bevor das Modell es sieht. Adressen kommen nur aus den Suchergebnissen, nie vom Modell. Für die Suchbegriffe gilt dieselbe Prüfung wie für die Websuche des Modells (`webToolRefusal`): Mit Privatem im Chat sieht die Person sie vorher. `chat.send`/`chat.ask` mit `grounding` fragt, wenn der aufrufende Lauf A oder B gesetzt hat.
+
 ### 4.5 Finanz- und Mailsperre bei CometAPI
 
 CometAPI ist die einzige Quelle außerhalb dieses Macs. Solange sie gewählt ist, erreicht nichts aus dem FinanceStudio und nichts aus dem E-Mail-Modul ein Modell, egal was eingestellt oder freigegeben ist (`FinanceFirewall`, gesperrte Module `finance` und `email`). Wo unten „Finanz…“ steht, gilt dasselbe für Mails:
