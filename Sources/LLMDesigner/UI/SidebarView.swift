@@ -659,8 +659,18 @@ private struct ChatList: View {
                 }
             },
             trailing: {
-                if app.isGenerating(chat.id) {
-                    PulsingDot(size: 6, color: Theme.accent)
+                HStack(spacing: 6) {
+                    if app.isGenerating(chat.id) {
+                        PulsingDot(size: 6, color: Theme.accent)
+                    }
+                    // The colour of the chat's background, to find it again at a glance.
+                    if let color = chat.color {
+                        Circle()
+                            .fill(color.color)
+                            .frame(width: 8, height: 8)
+                            .padding(.trailing, 4)
+                            .help("Hintergrundfarbe: \(color.name)")
+                    }
                 }
             },
             menu: {

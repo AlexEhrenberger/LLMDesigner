@@ -146,6 +146,16 @@ final class LibrarySettings {
         save()
     }
 
+    /// A small structure as JSON text. What can't be read counts as not set.
+    func codable<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        string(forKey: key).flatMap { try? JSONDecoder().decode(type, from: Data($0.utf8)) }
+    }
+
+    func setCodable(_ value: some Encodable, forKey key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        set(String(decoding: data, as: UTF8.self), forKey: key)
+    }
+
     /// Takes several values at once (when old settings move into a library).
     func merge(_ other: [String: Any]) {
         values.merge(other) { $1 }

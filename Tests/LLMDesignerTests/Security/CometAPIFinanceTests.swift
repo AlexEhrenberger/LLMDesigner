@@ -279,7 +279,7 @@ struct CometAPIFinanceTests {
         let chat = plainChat(groups: ["finance.core", "notes.core"])
         let all = try #require(ChatActionTools(registry: h.registry, chat: chat))
         #expect(all.actions.contains { $0.id == "finance.overview" })
-        let shut = try #require(ChatActionTools(registry: h.registry, chat: chat, excludingFinance: true))
+        let shut = try #require(ChatActionTools(registry: h.registry, chat: chat, isRemote: true))
         #expect(!shut.actions.contains { FinanceFirewall.isFinanceAction($0.id) })
         #expect(shut.actions.contains { $0.id == "notes.note.list" })
     }

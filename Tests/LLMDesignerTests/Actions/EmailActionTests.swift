@@ -365,7 +365,7 @@ struct EmailActionTests {
         chat.actionGroups = ["email.core", "notes.core"]
         let all = try #require(ChatActionTools(registry: h.registry, chat: chat))
         #expect(all.actions.contains { $0.id == "email.send" })
-        let shut = try #require(ChatActionTools(registry: h.registry, chat: chat, excludingFinance: true))
+        let shut = try #require(ChatActionTools(registry: h.registry, chat: chat, isRemote: true))
         #expect(!shut.actions.contains { FinanceFirewall.isEmailAction($0.id) })
         #expect(shut.actions.contains { $0.id == "notes.note.list" })
         var answer = ChatMessage(role: .assistant, content: "Du hast drei Mails.", model: "lokal")

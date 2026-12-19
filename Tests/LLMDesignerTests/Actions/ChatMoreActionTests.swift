@@ -222,6 +222,41 @@ struct ChatMoreActionTests {
 
     // MARK: Settings
 
+    @Test func colorsTheBackground() async throws {
+        let id = try await chat()
+        #expect((try await h.call("chat.state.get", ["chat": .string(id)]))["color"]?.stringValue == nil)
+        try await h.call("chat.color.set", ["chat": .string(id), "color": "blue"])
+        #expect(value(id).color == .blue)
+        #expect((try await h.call("chat.state.get", ["chat": .string(id)]))["color"] == "blue")
+        #expect(await h.errorCode("chat.color.set", ["chat": .string(id), "color": "plaid"]) == RPCError.invalidParamsCode)
+        #expect(value(id).color == .blue)
+
+        // Kept in the chat's file and in a branch; undo takes the last change back.
+        let stored = try JSONDecoder().decode(Chat.self, from: JSONEncoder().encode(value(id)))
+        #expect(stored.color == .blue)
+        #expect(h.app.makeBranch(of: value(id), keeping: 0, from: UUID(), editedQuestion: false).color == .blue)
+        try await h.call("chat.color.set", ["chat": .string(id), "color": "none"])
+        #expect(value(id).color == nil)
+        try await h.call("writer.edit.undo")
+        #expect(value(id).color == .blue)
+    }
+
+    @Test func aColorChosenBeforeTheFirstMessageGoesWithTheChat() async throws {
+        h.app.newChat()
+        h.app.setChatColor(.green)
+        #expect(h.app.activeChatColor == .green)
+        #expect(h.app.makeNewChat(title: "Neu", modelId: "fake").color == .green)
+        h.app.newChat()
+        #expect(h.app.activeChatColor == nil)
+    }
+
+    @Test func oldLookupSwitchesCanBeTurnedOff() async throws {
+        let id = try await chat(["webSearch": true, "wikipedia": true])
+        #expect(!h.app.lookupSources(of: value(id)).isEmpty)
+        h.app.turnOffLookups(value(id).id)
+        #expect(h.app.lookupSources(of: value(id)).isEmpty)
+    }
+
     @Test func switchesAndFixedSettings() async throws {
         let id = try await chat()
         try await h.call("chat.thinking.set", ["chat": .string(id), "value": true])

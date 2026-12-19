@@ -144,13 +144,15 @@ extension AppModel {
         chat.webSearch = true
         chat.wikipediaSearch = true
         if thinkingDefault { chat.thinking = true }
+        chat.answerStyle = defaultAnswerStyle.orNil
         chat.contextLength = provider.loadsModels ? max(newChatContextLength, Self.quickBarContextLength) : nil
         return chat
     }
 
     /// A later question can need more: the groups it names join the chat's and stay.
     func widenQuickBarTools(_ chatID: Chat.ID, for text: String) {
-        guard let chat = chat(chatID) else { return }
+        // Once the person has chosen the tools themselves (in the main window), nothing joins them by itself.
+        guard let chat = chat(chatID), chat.actionMode == nil else { return }
         let current = chat.actionGroups ?? []
         let added = QuickBarTools.groups(for: text).filter { !current.contains($0) }
         guard !added.isEmpty else { return }

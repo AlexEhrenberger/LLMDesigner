@@ -1,4 +1,5 @@
 import Foundation
+import LLMDProtocol
 
 enum Role: String, Codable, Sendable {
     case system, user, assistant
@@ -154,9 +155,10 @@ struct Chat: Identifiable, Codable, Hashable, Sendable {
     /// Set once the user renames the chat; from then on the outline no longer retitles it.
     var hasCustomTitle: Bool?
     var bookmarks: [Bookmark]?
-    /// The user switched on the web search for this chat (globe button in the composer).
+    /// The model may search the web by itself in this chat. Set by the search bar and by programs; in the composer the
+    /// person uses Grounding instead.
     var webSearch: Bool?
-    /// The user switched on the Wikipedia search for this chat (W button in the composer).
+    /// The same for Wikipedia.
     var wikipediaSearch: Bool?
     /// The user switched on the thinking mode for this chat (brain button in the composer).
     var thinking: Bool?
@@ -177,8 +179,16 @@ struct Chat: Identifiable, Codable, Hashable, Sendable {
     var actionGroups: [String]?
     /// How much it may do with them without asking. Nil: everything is asked.
     var actionApproval: ChatToolApproval?
+    /// AUTO, SELEKTIV or AUS. Nil in chats from before the choice: what `actionGroups` says counts (`tools`).
+    var actionMode: ChatToolMode?
+    /// SELEKTIV: the kinds of action allowed per group. A group without an entry may do everything.
+    var actionRights: [String: [ActionKind]]?
+    /// Length, structure and language of the answers, above what a persona or skill says. Nil: as the model likes.
+    var answerStyle: ChatAnswerStyle?
     /// What the person linked from the library: the chat reads and changes it without asking.
     var links: [ChatLink]?
+    /// Colours the chat's background. Nil: no colour.
+    var color: FolderColor?
 
     /// Whether the user chose the title. Chats from before `hasCustomTitle` existed count as renamed
     /// when their title differs from the one derived from the first message.

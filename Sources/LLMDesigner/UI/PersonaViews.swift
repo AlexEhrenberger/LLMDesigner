@@ -55,6 +55,34 @@ struct PersonaAvatar: View {
     }
 }
 
+/// How large a persona's picture stands beside its answers: as large as the window allows without squeezing the text.
+enum PersonaPortraitSize: Equatable {
+    case large, medium, small
+
+    static func fitting(isCompact: Bool, isNarrow: Bool) -> PersonaPortraitSize {
+        isCompact ? .small : (isNarrow ? .medium : .large)
+    }
+
+    var diameter: CGFloat {
+        switch self {
+        case .large: 120
+        case .medium: 76
+        case .small: 48
+        }
+    }
+
+    var spacing: CGFloat {
+        switch self {
+        case .large: 22
+        case .medium: 16
+        case .small: 11
+        }
+    }
+
+    /// What the picture takes beside the text.
+    var column: CGFloat { diameter + spacing }
+}
+
 /// The empty chat with a persona: picture, name and the start of the life story instead of the logo.
 struct PersonaWelcome<Summary: View>: View {
     let persona: Persona

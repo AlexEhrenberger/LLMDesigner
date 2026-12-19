@@ -58,61 +58,6 @@ struct LinkButton: View {
     }
 }
 
-/// What is linked with the chat, above the text in the composer.
-struct LinkStrip: View {
-    @Environment(AppModel.self) private var app
-    let items: [LinkedItem]
-
-    var body: some View {
-        FlowLayout(spacing: 6, lineSpacing: 6) {
-            ForEach(items) { item in
-                LinkChip(item: item, onOpen: { app.openLink(item.link) }, onRemove: { app.removeActiveLink(item.id) })
-            }
-        }
-    }
-}
-
-private struct LinkChip: View {
-    let item: LinkedItem
-    let onOpen: () -> Void
-    let onRemove: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Button(action: onOpen) {
-                HStack(spacing: 5) {
-                    Image(systemName: item.link.kind.symbol)
-                        .font(.system(size: 10.5, weight: .medium))
-                    Text(item.title.count > 30 ? item.title.prefix(29) + "…" : item.title)
-                        .font(.system(size: 12, weight: .medium))
-                        .lineLimit(1)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("\(item.link.kind.label) „\(item.title)“ öffnen")
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .frame(width: 14, height: 14)
-                    .background(Circle().fill(hovering ? Theme.accent.opacity(0.25) : .clear))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .help("Verknüpfung lösen")
-            .accessibilityLabel("Verknüpfung mit \(item.title) lösen")
-        }
-        .foregroundStyle(Theme.accent)
-        .padding(.leading, 9)
-        .padding(.trailing, 5)
-        .frame(height: 24)
-        .background(Capsule().fill(Theme.accent.opacity(0.14)))
-        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.3)))
-    }
-}
-
 /// The library to choose from: kinds on the left, what there is on the right, by folder. The choice counts once
 /// "Verknüpfen" is pressed, because it gives the chat the right to change these things.
 private struct LinkBrowserSheet: View {

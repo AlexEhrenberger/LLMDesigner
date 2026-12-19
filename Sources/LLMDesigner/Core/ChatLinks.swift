@@ -106,10 +106,6 @@ extension AppModel {
         updateChat(chatID) { $0.links = links.isEmpty ? nil : links }
     }
 
-    func removeActiveLink(_ id: UUID) {
-        setActiveLinks(activeLinks.filter { $0.id != id })
-    }
-
     /// What is linked with a chat and still exists.
     func linkedItems(of chat: Chat) -> [LinkedItem] { (chat.links ?? []).compactMap(linkedItem) }
 
@@ -141,15 +137,6 @@ extension AppModel {
         links += notes.notes.filter { query.isEmpty || $0.matches(query) }.map { ChatLink(kind: .note, id: $0.id) }
         links += research.records.records.filter { query.isEmpty || $0.matches(query) }.map { ChatLink(kind: .research, id: $0.id) }
         return links.filter { kind == nil || $0.kind == kind }.compactMap(linkedItem).sorted { $0.updatedAt > $1.updatedAt }
-    }
-
-    /// Shows a linked thing in its studio.
-    func openLink(_ link: ChatLink) {
-        switch link.kind {
-        case .document, .presentation: selectDocument(link.id)
-        case .note: openNotesStudio(showing: link.id)
-        case .research: openResearchStudio(showing: link.id)
-        }
     }
 
     // MARK: What a call may reach

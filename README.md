@@ -126,7 +126,7 @@ Eine Persona ist ein Charakter, mit dem man chattet wie mit einem Menschen: Prof
   - `read_file` liest eine Datei in Teilen von etwa 3.000 Zeichen.
   - Über der Antwort zeigt „Dateien · 1 Suche · 1 Datei gelesen“ die Schritte; aufgeklappt öffnet ein Klick die Datei.
   - Das geht nur mit Modellen, die Werkzeuge beherrschen (z. B. Gemma 4, Qwen 3.5).
-- **Im Chat** stehen Bild und Name der Persona über jeder Antwort, in der Seitenleiste vor dem Chat-Titel. Ein neuer Chat zeigt statt des Logos ihr Bild und den Anfang der Biografie. Kopieren und PDF-Export nennen ihren Namen statt des Modells.
+- **Im Chat** steht das Bild der Persona groß neben jeder Antwort, ihr Name darüber beim Text (in schmalen Fenstern und im Mini-Chat kleiner); in der Seitenleiste steht es vor dem Chat-Titel. Ein neuer Chat zeigt statt des Logos ihr Bild und den Anfang der Biografie. Kopieren und PDF-Export nennen ihren Namen statt des Modells.
 - **Gesprächsmodus**: Statt der Welle erscheint das runde Profilbild. Spricht die Persona, laufen Lichtringe in der Farbe des Bildes nach außen, so hell wie die Stimme laut ist, und ein Schein wächst mit. Während die Antwort entsteht, kreist ein Lichtpunkt um das Bild; beim Zuhören atmet ein ruhiger Ring. Ein Klick auf das Bild wirkt wie ein Klick auf die Welle.
 - **Löschen** entfernt die Persona mit Bild und Dateien. Ihre Chats bleiben erhalten und laufen ohne Persona weiter.
 - **Gedächtnis**: siehe „Gedächtnis (Thalamus)“; im Persona-Editor im Abschnitt „Thalamus“.
@@ -190,10 +190,10 @@ Nach jeder Antwort schlägt das Modell drei Folgefragen vor; ein Klick stellt di
 
 ## Websuche & Wikipedia
 
-- **Einschalten** im Eingabefeld: der **Globus** für die Websuche, das **W** für Wikipedia. Beide gelten pro Chat, lassen sich kombinieren und werden mit dem Chat gespeichert; ein neuer Chat startet ohne Suche. Die Knöpfe sind nur aktiv, wenn LM Studio für das Modell `tool_use` meldet (z. B. Gemma 4, Qwen 3.5).
-- Das Modell entscheidet selbst, wann es nachschlägt. Je nach Knopf bekommt es diese Werkzeuge über die OpenAI-kompatible Tool-Schnittstelle von LM Studio:
-  - Globus: `web_search(query)` sucht bei DuckDuckGo ohne Konto und Schlüssel (`html.duckduckgo.com`, Ersatz `lite.duckduckgo.com`) und liefert 6 Treffer mit Titel, Adresse, Datum und Ausschnitt; die Region kommt aus den Systemeinstellungen (z. B. `de-de`). `open_page(url)` liest eine Seite oder ein PDF als Text (HTML wird ohne Browser auf den Hauptinhalt reduziert, PDFs über PDFKit).
-  - W: `wikipedia_search(query, language)` und `wikipedia_article(title, language, section)` über die offizielle MediaWiki-API (ohne Schlüssel). Standard ist die Wikipedia in der Systemsprache; das Modell kann z. B. `en` wählen. Ein Artikel kommt als reiner Text mit der Liste seiner Abschnitte, einzelne Abschnitte lassen sich gezielt lesen; das spart Kontext.
+- Im Chat sucht man mit **Grounding** (nächster Abschnitt). Die hier beschriebene Suche, bei der das Modell selbst nachschlägt, nutzen die Suchleiste und Programme (`chat.webSearch.set`, `chat.wikipedia.set`); Knöpfe im Eingabefeld gibt es dafür nicht mehr. Hat ein Chat sie noch, steht das im Grounding-Popup und lässt sich dort abschalten. Sie braucht ein Modell, für das LM Studio `tool_use` meldet (z. B. Gemma 4, Qwen 3.5).
+- Das Modell entscheidet selbst, wann es nachschlägt. Je nach Schalter bekommt es diese Werkzeuge über die OpenAI-kompatible Tool-Schnittstelle von LM Studio:
+  - Web: `web_search(query)` sucht bei DuckDuckGo ohne Konto und Schlüssel (`html.duckduckgo.com`, Ersatz `lite.duckduckgo.com`) und liefert 6 Treffer mit Titel, Adresse, Datum und Ausschnitt; die Region kommt aus den Systemeinstellungen (z. B. `de-de`). `open_page(url)` liest eine Seite oder ein PDF als Text (HTML wird ohne Browser auf den Hauptinhalt reduziert, PDFs über PDFKit).
+  - Wikipedia: `wikipedia_search(query, language)` und `wikipedia_article(title, language, section)` über die offizielle MediaWiki-API (ohne Schlüssel). Standard ist die Wikipedia in der Systemsprache; das Modell kann z. B. `en` wählen. Ein Artikel kommt als reiner Text mit der Liste seiner Abschnitte, einzelne Abschnitte lassen sich gezielt lesen; das spart Kontext.
   - Ist nur Wikipedia an, soll das Modell Sachfragen dort nachschlagen, bevor es antwortet.
 - Bis zu 5 Runden mit je höchstens 3 Aufrufen, danach muss das Modell antworten. Wie viel Text die Ergebnisse haben dürfen, richtet sich nach der geladenen Kontextlänge (bei 8K etwa 4.000 Zeichen pro Seite).
 - Über der Antwort zeigt z. B. „Wikipedia · 1 Suche · 1 Artikel gelesen“ die Schritte; aufgeklappt stehen dort alle Treffer, Seiten und Artikel als Links.
@@ -213,7 +213,7 @@ Der Knopf **Grounding** rechts unter dem Eingabefeld lässt die App vor der näc
 | tiefgehend | Denkmodus, Wikipedia, 4 Websuchen (eine sucht Kritik und Gegenpositionen), bis zu 6 Quellen, dazu eine kritische Diskussion der Ergebnisse |
 
 - Ein Grounding gilt für **eine** Nachricht und schaltet sich nach der Antwort aus. Unter der Frage steht die Stufe, über der Antwort stehen die Schritte und Quellen.
-- Anders als bei Globus und W schlägt die App selbst nach, nicht das Modell mit Werkzeugen. Deshalb geht es auch mit Modellen ohne `tool_use`.
+- Anders als bei der Suche mit Werkzeugen schlägt die App selbst nach, nicht das Modell mit Werkzeugen. Deshalb geht es auch mit Modellen ohne `tool_use`.
 - Steckt im Chat Privates (z. B. Persona-Dateien, Anhänge), zeigt die App die Suchbegriffe, bevor sie ins Web gehen.
 - Noch tiefer geht nur ein Auftrag an die Rechercherista; das Popup legt ihn mit der Frage aus dem Eingabefeld an.
 
@@ -221,8 +221,8 @@ Der Knopf **Grounding** rechts unter dem Eingabefeld lässt die App vor der näc
 
 Der Knopf **Verknüpfen** unter dem Eingabefeld öffnet einen Bibliotheks-Browser mit Dokumenten, Präsentationen, Notes und Recherche-Berichten (nach Art, nach Ordner, mit Suche). Was dort ausgewählt ist, kann dieser Chat lesen und **ohne Rückfrage** bearbeiten; Recherche-Berichte liest er nur.
 
-- Das Verknüpfte steht als Chip im Eingabefeld: Klick öffnet es, ✕ löst die Verknüpfung, auch mitten in einer Antwort sofort.
-- Alles andere in der Bibliothek bleibt für den Chat unerreichbar, solange nicht unter dem Blitz ein Studio eingeschaltet ist; dafür gilt dessen Freigabestufe.
+- Verknüpftes bleibt dauerhaft verfügbar. Der Knopf zeigt die Anzahl; im Browser wird eine Verknüpfung gelöst, auch mitten in einer Antwort sofort.
+- Alles andere in der Bibliothek bleibt für den Chat unerreichbar, solange die Werkzeuge (Blitz) auf AUS stehen. AUTO gibt alle Module frei, SELEKTIV nur die angehakten.
 - ToDos endgültig zu löschen fragt weiterhin nach. Änderungen lassen sich wie alle anderen rückgängig machen.
 - Das Modell muss Werkzeuge nutzen können (`tool_use`).
 

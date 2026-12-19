@@ -22,8 +22,6 @@ struct ComposerView: View {
                 DocumentStrip(documents: app.draftDocuments, imports: app.draftDocumentImports, budget: app.draftDocumentBudget,
                               onRemove: app.removeDraftDocument)
             }
-            let linked = app.activeLinkedItems
-            if !linked.isEmpty { LinkStrip(items: linked) }
             ComposerTextView(
                 text: $text,
                 height: $textHeight,
@@ -56,9 +54,8 @@ struct ComposerView: View {
                 PersonaButton()
                 SkillsButton()
                 ThinkingButton()
-                WebSearchButton()
-                ActionToolsMenu()
-                WikipediaButton()
+                ChatStyleButton()
+                ChatToolsMenu()
                 if app.isDictationAvailable {
                     DictationButton()
                 }
@@ -155,76 +152,7 @@ private struct ThinkingButton: View {
     }
 }
 
-/// Which of the studios this chat may work in, and how much it may do without asking.
-private struct ActionToolsMenu: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let active = app.activeActionGroups
-        Menu {
-            Section("Dieser Chat darf benutzen") {
-                ForEach(ChatToolGroups.labels, id: \.id) { group in
-                    Toggle(group.label, isOn: Binding(get: { active.contains(group.id) }, set: { _ in app.toggleActionGroup(group.id) }))
-                }
-            }
-            Section("Ohne Rückfrage") {
-                Picker("Ohne Rückfrage", selection: Binding(get: { app.activeActionApproval }, set: { app.setActionApproval($0) })) {
-                    ForEach(ChatToolApproval.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-        } label: {
-            Image(systemName: active.isEmpty ? "bolt" : "bolt.fill")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(active.isEmpty ? Theme.textSecondary : Theme.accent)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 32, height: 32)
-        .disabled(!app.canUseLookupTools)
-        .help(active.isEmpty ? "Werkzeuge: Der Chat kann Dokumente, Folien, Quellen und Romanwelten bearbeiten" : "Werkzeuge: \(active.count) eingeschaltet")
-    }
-}
-
-/// Switches the web search on or off for this chat.
-private struct WebSearchButton: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        ComposerToggle(
-            title: "Websuche",
-            isOn: app.isWebSearchOn,
-            isAvailable: app.canUseLookupTools,
-            helpOn: "Websuche ausschalten",
-            helpOff: "Websuche einschalten: Das Modell darf im Internet suchen und Seiten lesen",
-            action: app.toggleWebSearch
-        ) {
-            Image(systemName: "globe").font(.system(size: 14, weight: .medium))
-        }
-    }
-}
-
-/// Switches the Wikipedia search on or off for this chat.
-private struct WikipediaButton: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        ComposerToggle(
-            title: "Wikipedia",
-            isOn: app.isWikipediaOn,
-            isAvailable: app.canUseLookupTools,
-            helpOn: "Wikipedia-Suche ausschalten",
-            helpOff: "Wikipedia-Suche einschalten: Das Modell schlägt Sachfragen in Wikipedia nach",
-            action: app.toggleWikipedia
-        ) {
-            Text("W").font(.system(size: 15, weight: .semibold, design: .serif))
-        }
-    }
-}
-
-/// Composer switch such as thinking or a lookup source. Off: just the icon, like the microphone; on: a tinted pill with the name.
+/// Composer switch such as thinking. Off: just the icon, like the microphone; on: a tinted pill with the name.
 struct ComposerToggle<Icon: View>: View {
     let title: String
     let isOn: Bool
