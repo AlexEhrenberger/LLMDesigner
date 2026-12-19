@@ -1,7 +1,7 @@
 import Foundation
 
-/// How a new line of code is indented: like the line above, one level deeper after a colon (Python) or an opening
-/// bracket, one level less after `return`, `pass`, `break`, `continue` and `raise`.
+/// How a new line of code is indented: like the line above, one level deeper after a colon (Python), an opening tag
+/// (HTML) or an opening bracket, one level less after `return`, `pass`, `break`, `continue` and `raise`.
 enum CodeIndentation {
     static func nextIndent(after line: String, language: CodeLanguage?) -> String {
         let leading = String(line.prefix { $0 == " " || $0 == "\t" })
@@ -14,6 +14,7 @@ enum CodeIndentation {
         }
         code = code.trimmingCharacters(in: .whitespaces)
         let unit = language.indent
+        if language == .markdown { return leading }
         if code.hasSuffix("(") || code.hasSuffix("[") || code.hasSuffix("{") { return leading + unit }
         switch language {
         case .python:
@@ -22,7 +23,13 @@ enum CodeIndentation {
             if ["return", "pass", "break", "continue", "raise"].contains(word), leading.hasSuffix(unit) {
                 return String(leading.dropLast(unit.count))
             }
-        case .sql:
+        case .html:
+            // The last tag of the line opens an element that isn't closed yet.
+            if code.hasSuffix(">"), !code.hasSuffix("/>"), let open = code.lastIndex(of: "<") {
+                let name = code[code.index(after: open)...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }.lowercased()
+                if !name.isEmpty, !HTMLTags.void.contains(name) { return leading + unit }
+            }
+        case .sql, .markdown:
             break
         }
         return leading

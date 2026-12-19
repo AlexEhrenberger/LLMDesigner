@@ -383,7 +383,7 @@ final class CodeEditorTextView: NSTextView {
 }
 
 /// A plain text editor for code: monospaced, no smart quotes or dashes, no spelling check; LaTeX commands and
-/// Markdown's markup are coloured.
+/// Markdown's markup are coloured, the code in Markdown's code blocks for its language.
 struct CodeTextView: NSViewRepresentable {
     enum Language { case markdown, latex }
 
@@ -486,6 +486,12 @@ struct CodeTextView: NSViewRepresentable {
             let string = textView.string
             let whole = NSRange(location: 0, length: (string as NSString).length)
             layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: whole)
+            if language == .markdown, whole.length <= 200_000 {
+                for token in CodeHighlighter.tokens(in: string, language: .markdown) {
+                    guard let colour = CodeTheme.dynamicColor(token.kind) else { continue }
+                    layoutManager.addTemporaryAttribute(.foregroundColor, value: colour, forCharacterRange: token.range)
+                }
+            }
             let accent = NSColor(Theme.accent)
             let quiet = NSColor(Theme.textTertiary)
             let rules: [(String, NSColor)] = switch language {
@@ -497,7 +503,6 @@ struct CodeTextView: NSViewRepresentable {
                 (#"</?(span|u|sup|sub|br)\b[^>]*>"#, quiet),
                 (#"^:::.*$"#, quiet),
                 (#"\{[.#][^}\n]*\}"#, quiet),
-                (#"^#{1,6} "#, accent),
                 (#"\^\[[^\]\n]*\]"#, accent),
                 (#"\[@[^\]\n]+\]"#, accent),
             ]

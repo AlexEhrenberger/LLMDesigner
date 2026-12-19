@@ -298,7 +298,8 @@ private struct AssistantMessageView: View {
                     text: content,
                     anchorMessageID: message.id,
                     highlightedBlock: highlight?.block,
-                    bookmarkedBlocks: marks.blocks
+                    bookmarkedBlocks: marks.blocks,
+                    isStreaming: isStreaming
                 )
             } else if isStreaming && !isLookingUp && reasoning.isEmpty && message.thalamus?.status != .running {
                 PulsingDot()

@@ -358,8 +358,15 @@ struct PowerDropZone: View {
 }
 
 /// Text with the search's places marked.
-func powerHighlighted(_ text: String, _ query: String) -> AttributedString {
+func powerHighlighted(_ text: String, _ query: String, language: CodeLanguage? = nil) -> AttributedString {
     var result = AttributedString(text)
+    if let language, text.utf16.count <= 20_000 {
+        for token in CodeHighlighter.tokens(in: text, language: language) {
+            guard let colour = CodeTheme.dynamicColor(token.kind), let range = Range(token.range, in: text),
+                  let lower = AttributedString.Index(range.lowerBound, within: result), let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+            result[lower..<upper].foregroundColor = Color(nsColor: colour)
+        }
+    }
     let query = query.trimmingCharacters(in: .whitespaces)
     guard !query.isEmpty else { return result }
     var searchRange = text.startIndex..<text.endIndex
@@ -442,7 +449,7 @@ struct PowerBlockRow: View {
     @ViewBuilder
     private var text: some View {
         let plain = chunk.plain
-        let base = Text(powerHighlighted(plain, query))
+        let base = Text(powerHighlighted(plain, query, language: codeLanguage(plain)))
         switch chunk.kind {
         case .heading(let level):
             base.font(.system(size: max(12.5, 16 - CGFloat(level)), weight: .semibold))
@@ -472,6 +479,14 @@ struct PowerBlockRow: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The language of a code block, for its colours.
+    private func codeLanguage(_ code: String) -> CodeLanguage? {
+        guard chunk.kind == .code else { return nil }
+        let opening = chunk.markdown.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces)
+        guard let fence = MarkdownParser.fenceOpening(opening) else { return nil }
+        return CodeLanguage.of(fence: opening.dropFirst(fence.count).trimmingCharacters(in: .whitespaces), code: code)
     }
 
     private func editor(_ value: String) -> some View {

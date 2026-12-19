@@ -187,7 +187,7 @@ struct CodeSnippet: Identifiable, Hashable, Sendable {
         for (index, block) in MarkdownParser.parse(WriterBookmark.strip(markdown)).enumerated() {
             guard case .code(let fence, let code) = block, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             let language = CodeLanguage(fence: fence) ?? (fence.isEmpty ? CodeLanguage.detect(code) : nil)
-            guard let language else { continue }
+            guard let language, language.hasFlowcharts else { continue }
             result.append(CodeSnippet(id: result.count, language: language, code: code, block: index))
         }
         return result
@@ -200,6 +200,7 @@ struct CodeSnippet: Identifiable, Hashable, Sendable {
         switch language {
         case .python: PythonFlow.graphs(for: code)
         case .sql: SQLFlow.graphs(for: code)
+        case .html, .markdown: []
         }
     }
 }

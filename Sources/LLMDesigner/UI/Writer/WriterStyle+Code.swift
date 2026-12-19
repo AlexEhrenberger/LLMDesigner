@@ -1,7 +1,7 @@
 import AppKit
 
 /// Colours the code blocks: every run of code paragraphs is one block, read as its language (the fence's, or a
-/// guess when the code clearly is Python or SQL).
+/// guess when the code clearly is in one of the known languages).
 extension WriterStyler {
     /// The paragraphs of the code blocks that the range touches, coloured by their tokens. Called after the styling
     /// of the paragraphs, which gave the code its plain colour.

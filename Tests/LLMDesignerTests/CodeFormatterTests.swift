@@ -20,6 +20,9 @@ struct CodeFormatterTests {
     @Test func pythonCommentsKeepTheirPlace() {
         let code = "if a:\n  b = 1\n# vor else\nelse:\n  b = 2"
         #expect(CodeFormatter.python(code) == "if a:\n    b = 1\n# vor else\nelse:\n    b = 2")
+        // A comment that begins a block stands in it.
+        #expect(CodeFormatter.python("def f():\n  # erst\n\n  # dann\n  return 1") == "def f():\n    # erst\n\n    # dann\n    return 1")
+        #expect(CodeFormatter.python("def f():\n\t# erst\n\treturn 1\n\t# Ende\nx = 1") == "def f():\n    # erst\n    return 1\n    # Ende\nx = 1")
     }
 
     @Test func sqlSimple() {

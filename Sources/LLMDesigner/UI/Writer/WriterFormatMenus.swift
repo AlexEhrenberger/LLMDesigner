@@ -291,6 +291,9 @@ struct CodeLanguageMenu: View {
             }
             Button("Code formatieren (⌥⇧⌘F)", systemImage: "text.alignleft") { controller.formatCode() }
                 .disabled(state.codeLanguage == nil)
+            if let kind = CodeRunner.kind(of: state.codeLanguage) {
+                Button(kind.title, systemImage: "play.fill") { controller.runCode() }
+            }
         } label: {
             MenuLabel(symbol: "chevron.left.forwardslash.chevron.right", title: state.codeLanguage?.label ?? "Code", hovering: hovering)
         }
@@ -299,7 +302,7 @@ struct CodeLanguageMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .onHover { hovering = $0 }
-        .help("Sprache des Code-Blocks (Python, SQL) – der Code wird dafür eingefärbt, eingerückt und lässt sich formatieren")
+        .help("Sprache des Code-Blocks (Python, SQL, HTML, Markdown) – der Code wird dafür eingefärbt, eingerückt und lässt sich formatieren")
     }
 }
 

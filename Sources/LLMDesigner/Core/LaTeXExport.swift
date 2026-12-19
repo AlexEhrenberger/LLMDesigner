@@ -504,7 +504,7 @@ enum LaTeXWriter {
 
     private static func verbatim(_ code: String, language fence: String? = nil) -> String {
         let cleaned = String(code.replacingOccurrences(of: "\t", with: "    ").filter { !isEmoji($0) })
-        // Python and SQL are set in colours (the light theme: the paper is white). Lines break at spaces only: breaking
+        // Code in a known language is set in colours (the light theme: the paper is white). Lines break at spaces only: breaking
         // anywhere doesn't work inside the colour groups.
         if let language = fence.flatMap({ CodeLanguage(fence: $0) }) ?? (fence?.isEmpty == false ? nil : CodeLanguage.detect(cleaned)),
            !cleaned.contains("\\end{Verbatim}") {

@@ -1,13 +1,40 @@
 import Foundation
 
-/// Tidies code for its language: Python's indentation and blank lines, SQL's keywords and line breaks. Strings and
-/// comments are never touched.
+/// Tidies code for its language: Python's indentation and blank lines, SQL's keywords and line breaks, HTML's nesting
+/// (`HTMLFormatter`), Markdown's lists, tables and blank lines (`MarkdownFormatter`). Strings and comments are never
+/// touched.
 enum CodeFormatter {
     static func format(_ code: String, language: CodeLanguage) -> String {
         switch language {
         case .python: python(code)
         case .sql: sql(code)
+        case .html: HTMLFormatter.format(code)
+        case .markdown: MarkdownFormatter.format(code)
         }
+    }
+
+    /// Longer code is shown as it is: laying it out would hold up the view.
+    private static let readableLimit = 200_000
+    private static let readableCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    /// The code as a finished code block shows it: only spaces, line breaks and the dashes of table lines differ from
+    /// what was written. SQL stays as it is, because its formatter also changes letters.
+    static func readable(_ code: String, language: CodeLanguage) -> String {
+        guard language != .sql, code.utf16.count <= readableLimit else { return code }
+        let key = "\(language.rawValue)\n\(code)" as NSString
+        if let known = readableCache.object(forKey: key) { return known as String }
+        let result = format(code, language: language)
+        readableCache.setObject(result as NSString, forKey: key)
+        return result
+    }
+
+    /// The text without its white space, to prove that a formatter has lost and added nothing.
+    static func withoutSpace(_ text: String) -> [UInt8] {
+        text.utf8.filter { $0 != 0x20 && !(0x09...0x0D).contains($0) }
     }
 
     // MARK: Python
@@ -15,46 +42,47 @@ enum CodeFormatter {
     /// Tabs become spaces, trailing spaces go, every block is indented by multiples of four spaces, and no more than
     /// two blank lines follow each other. Lines inside brackets and multi-line strings keep their own indentation.
     static func python(_ code: String) -> String {
-        let tokens = CodeHighlighter.tokens(in: code, language: .python)
-        let strings = tokens.filter { $0.kind == .string }.map(\.range)
+        // A session of the interpreter: its output is laid out by its spaces.
+        if code.hasPrefix(">>> ") || code.contains("\n>>> ") { return code }
         let units = Array(code.utf16)
-        let comments = tokens.filter { $0.kind == .comment }.map(\.range)
-
-        func isInside(_ ranges: [NSRange], _ position: Int) -> Bool {
-            ranges.contains { position > $0.location && position < NSMaxRange($0) }
+        // What every unit belongs to: `inString` from the second unit of a string on, `quiet` for strings and comments.
+        var inString = [Bool](repeating: false, count: units.count + 1)
+        var quiet = inString
+        for token in CodeHighlighter.tokens(in: code, language: .python) where token.kind == .string || token.kind == .comment {
+            for position in token.range.location..<NSMaxRange(token.range) {
+                quiet[position] = true
+                if token.kind == .string, position > token.range.location { inString[position] = true }
+            }
         }
 
-        // Bracket depth at the start of each line, outside strings and comments.
-        var depthAtLine: [Int] = []
+        // Bracket depth at the start of each line, and whether a backslash carries the line above on into it.
+        var depthAtLine = [0]
+        var continuesAtLine = [false]
+        var lineStarts = [0]
         var depth = 0
-        var lineStarts: [Int] = []
-        var index = 0
-        var lineStart = 0
-        lineStarts.append(0)
-        depthAtLine.append(0)
-        while index < units.count {
-            let unit = units[index]
-            if !isInside(strings, index) && !strings.contains(where: { $0.location == index }) && !comments.contains(where: { $0.location <= index && index < NSMaxRange($0) }) {
+        for (index, unit) in units.enumerated() {
+            if !quiet[index] {
                 if unit == 0x28 || unit == 0x5B || unit == 0x7B { depth += 1 }
                 if unit == 0x29 || unit == 0x5D || unit == 0x7D { depth = max(0, depth - 1) }
             }
             if unit == 0x0A {
-                lineStart = index + 1
-                lineStarts.append(lineStart)
+                lineStarts.append(index + 1)
                 depthAtLine.append(depth)
+                continuesAtLine.append(index > 0 && units[index - 1] == 0x5C && !quiet[index - 1])
             }
-            index += 1
         }
 
         let lines = code.components(separatedBy: "\n")
         var output: [String] = []
         var stack = [0]
         var blank = 0
+        // How far the statement's first line moved: the lines that belong to it move along.
+        var shift = 0
         for (number, original) in lines.enumerated() {
             let start = lineStarts[number]
             let endOfLine = start + original.utf16.count
             // A line that begins inside a multi-line string is part of the string.
-            if isInside(strings, start) {
+            if inString[start] {
                 output.append(original)
                 blank = 0
                 continue
@@ -64,7 +92,7 @@ enum CodeFormatter {
             let leading = line.prefix { $0 == " " || $0 == "\t" }
             line = String(leading).replacingOccurrences(of: "\t", with: "    ") + line.dropFirst(leading.count)
             // A string that goes on into the next line owns the end of this one.
-            if !isInside(strings, endOfLine) || endOfLine >= units.count {
+            if !inString[endOfLine] {
                 while line.last == " " || line.last == "\t" { line.removeLast() }
             }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -74,15 +102,20 @@ enum CodeFormatter {
                 continue
             }
             blank = 0
-            if depthAtLine[number] > 0 {
-                output.append(line)
+            let width = line.prefix { $0 == " " }.count
+            if depthAtLine[number] > 0 || continuesAtLine[number] {
+                output.append(String(repeating: " ", count: max(0, width + shift)) + line.dropFirst(width))
                 continue
             }
-            let width = line.prefix { $0 == " " }.count
             let isComment = trimmed.hasPrefix("#")
             if isComment {
                 // A comment takes the level of the code it stands in front of, without changing the levels.
-                let level = stack.lastIndex { $0 <= width } ?? 0
+                var level = stack.lastIndex { $0 <= width } ?? 0
+                // The first line of a block: the code below opens the level.
+                if width > stack[stack.count - 1], let next = lines.dropFirst(number + 1).first(where: { line in
+                    let text = line.trimmingCharacters(in: .whitespaces)
+                    return !text.isEmpty && !text.hasPrefix("#")
+                }), next.prefix(while: { $0 == " " || $0 == "\t" }).reduce(0, { $0 + ($1 == "\t" ? 4 : 1) }) > stack[stack.count - 1] { level = stack.count }
                 output.append(String(repeating: "    ", count: level) + trimmed)
                 continue
             }
@@ -92,6 +125,7 @@ enum CodeFormatter {
                 while stack.count > 1, stack[stack.count - 1] > width { stack.removeLast() }
                 if stack[stack.count - 1] < width { stack.append(width) }
             }
+            shift = (stack.count - 1) * 4 - width
             // Only the indentation changes; the end of the line may belong to a string.
             output.append(String(repeating: "    ", count: stack.count - 1) + line.drop { $0 == " " })
         }

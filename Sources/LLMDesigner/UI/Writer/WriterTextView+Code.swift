@@ -45,7 +45,7 @@ extension WriterTextView {
     func formatCode() {
         guard let storage = textStorage, let run = codeRunAtCaret else { return }
         guard let language = WriterStyler.language(of: run, in: storage).language else {
-            onNotice?("Für diesen Code ist keine Sprache gewählt. Python und SQL lassen sich formatieren.")
+            onNotice?("Für diesen Code ist keine Sprache gewählt. Python, SQL, HTML und Markdown lassen sich formatieren.")
             return
         }
         var code = (storage.string as NSString).substring(with: run)
@@ -68,6 +68,12 @@ extension WriterTextView {
         let offset = lines[..<line].reduce(0) { $0 + $1.utf16.count + 1 } + lines[line].utf16.count
         setSelectedRange(NSRange(location: min(run.location + offset, storage.length), length: 0))
         onStateChange?()
+    }
+
+    /// Runs or shows the code block at the caret, like the play button in the chat.
+    func runCode() {
+        guard let storage = textStorage, let run = codeRunAtCaret, let language = WriterStyler.language(of: run, in: storage).language else { return }
+        CodeRunner.run((storage.string as NSString).substring(with: run), language: language)
     }
 
     // MARK: Indentation
@@ -214,6 +220,9 @@ extension WriterTextView {
             submenu.addItem(item)
         }
         languageItem.submenu = submenu
-        return [format, languageItem, .separator()]
+        guard let kind = CodeRunner.kind(of: current.language) else { return [format, languageItem, .separator()] }
+        let play = ClosureMenuItem(title: kind.title) { [weak self] in self?.runCode() }
+        play.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)
+        return [play, format, languageItem, .separator()]
     }
 }

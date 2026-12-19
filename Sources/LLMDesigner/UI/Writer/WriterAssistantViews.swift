@@ -467,7 +467,7 @@ private struct AnswerCard: View {
             }
         } content: {
             ScrollView {
-                MarkdownView(text: answer.text.isEmpty ? "…" : answer.text)
+                MarkdownView(text: answer.text.isEmpty ? "…" : answer.text, isStreaming: !answer.isComplete)
                     .textSelection(.enabled)
                     .padding(.trailing, 6)
             }
@@ -512,7 +512,7 @@ private struct ProposalCard: View {
             }
         } content: {
             ScrollView {
-                MarkdownView(text: proposal.text.isEmpty ? "…" : proposal.text)
+                MarkdownView(text: proposal.text.isEmpty ? "…" : proposal.text, formatsCode: false)
                     .textSelection(.enabled)
                     .padding(.trailing, 6)
             }
