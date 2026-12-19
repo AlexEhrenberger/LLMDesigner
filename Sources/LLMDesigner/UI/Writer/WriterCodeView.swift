@@ -369,7 +369,7 @@ private struct MarkdownSourceEditor: View {
 
 /// The code editor's text view. Its typing steps sit on the window's shared undo stack without keeping the view
 /// alive, so they go when the view leaves the window (another tab, the document closed) or its text is replaced.
-final class CodeEditorTextView: NSTextView {
+class CodeEditorTextView: NSTextView {
     /// Text from outside (the document changed elsewhere): the old typing steps' ranges don't fit it.
     func replaceText(with text: String) {
         removeUndoActions()

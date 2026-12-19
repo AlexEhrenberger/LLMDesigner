@@ -200,7 +200,7 @@ struct CodeSnippet: Identifiable, Hashable, Sendable {
         switch language {
         case .python: PythonFlow.graphs(for: code)
         case .sql: SQLFlow.graphs(for: code)
-        case .html, .markdown: []
+        case .html, .css, .javascript, .markdown: []
         }
     }
 }

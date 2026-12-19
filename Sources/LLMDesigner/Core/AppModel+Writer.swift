@@ -30,6 +30,7 @@ extension AppModel {
         if podcastStudioOpen { return .podcast }
         if dataStudioOpen { return .data }
         if researchStudioOpen { return .research }
+        if bakeryStudioOpen { return .bakery }
         if learningStudioOpen { return .learning }
         if financeStudioOpen { return .finance }
         if calendarStudioOpen { return .calendar }
@@ -80,6 +81,7 @@ extension AppModel {
         case .podcast: newPodcast()
         case .data: openDataStudio()
         case .research: openResearchStudio(new: true)
+        case .bakery: openBakeryStudio(new: true)
         case .learning: openLearningStudio()
         case .finance: openFinanceStudio()
         case .calendar: openCalendarStudio()
@@ -138,6 +140,7 @@ extension AppModel {
         if podcastStudioOpen { closePodcastStudio() }
         if dataStudioOpen { closeDataStudio() }
         if researchStudioOpen { closeResearchStudio() }
+        if bakeryStudioOpen { closeBakeryStudio() }
         if learningStudioOpen { closeLearningStudio() }
         if financeStudioOpen { closeFinanceStudio() }
         if calendarStudioOpen { closeCalendarStudio() }
@@ -539,6 +542,8 @@ extension AppModel {
             moveNote(id, to: folderID, reveal: false)
         } else if research.research(id) != nil {
             moveResearch(id, to: folderID, reveal: false)
+        } else if bakeries.bakery(id) != nil {
+            moveBakery(id, to: folderID, reveal: false)
         } else {
             moveChat(id, to: folderID, reveal: false)
         }

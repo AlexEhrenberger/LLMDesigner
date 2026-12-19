@@ -79,6 +79,9 @@ extension AppModel {
             for item in research.records.records where item.folderID == id {
                 if includingContents { deleteResearch(item.id) } else { moveResearch(item.id, to: keepIn) }
             }
+            for item in bakeries.records.records where item.folderID == id {
+                if includingContents { deleteBakery(item.id) } else { moveBakery(item.id, to: keepIn) }
+            }
             for child in chatFolders where child.parentID == id {
                 if includingContents {
                     deleteFolder(child.id, includingContents: true)

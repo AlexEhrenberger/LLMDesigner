@@ -91,6 +91,8 @@ struct AIActivityTests {
         #expect(job.isStreaming)
         #expect(!job.canPause, "a single answer that streams can only be stopped")
         #expect(try await reading.value.contains("Nordsee"))
+        // The stream ends for its reader a moment before the agent is entered as finished.
+        try await waitUntil("der Agent ist eingetragen") { activity.ended.contains { $0.id == job.id } }
         #expect(activity.ended.first { $0.id == job.id }?.state == .finished)
     }
 

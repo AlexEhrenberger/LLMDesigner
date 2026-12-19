@@ -598,6 +598,7 @@ enum AgentStyle {
         case "podcast": "Podcast"
         case "data": "Datenblock"
         case "research": "Recherche"
+        case "bakery": "CodeBakery"
         case "learning": "Kurs"
         case "chat": "Chat"
         default: kind

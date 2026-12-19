@@ -24,7 +24,7 @@ flowchart LR
 
 | Seite | Worum es geht |
 |---|---|
-| [Funktionsweise](funktionen.md) | Was die App kann: Chat, Personas und Gedächtnis, Writer, Presenter, Citation, Stories Studio, Power-Zugriff – und wie die Teile zusammenspielen |
+| [Funktionsweise](funktionen.md) | Was die App kann: Chat, Personas und Gedächtnis, Writer, Presenter, Citation, Stories Studio, CodeBakery, Power-Zugriff – und wie die Teile zusammenspielen |
 | [Architektur](architektur.md) | Schichten, zentrale Typen, Datenflüsse, Nebenläufigkeit, Darstellung (TextKit 1, WKWebView), externe Dienste |
 | [Code-Führer](code.md) | Ordnerstruktur, wo was steht, Bauen und Testen ohne Xcode, Konventionen, Fallen |
 | [Speicherformate](speicherformate.md) | Aufbau einer Bibliothek, Markdown-Erweiterungen, Präsentationen, Zitate, Romanwelten |

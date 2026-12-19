@@ -45,7 +45,7 @@ extension LibraryGit {
     /// Files that go through the merge by blocks; everything else is one choice as a whole.
     nonisolated static func isMergeableText(_ path: String) -> Bool {
         let lower = path.lowercased()
-        return [".md", ".json", ".txt", ".plist", ".css", ".gitignore", ".gitattributes"].contains { lower.hasSuffix($0) }
+        return [".md", ".json", ".txt", ".plist", ".css", ".html", ".js", ".gitignore", ".gitattributes"].contains { lower.hasSuffix($0) }
     }
 
     // MARK: Merging

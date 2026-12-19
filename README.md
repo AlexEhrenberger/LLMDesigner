@@ -6,6 +6,7 @@ Native macOS-App (SwiftUI) als „LM Studio Plus“: Chat-Oberfläche im Stil vo
 
 ## Neu
 
+- **CodeBakery**: Pakete für kleine Web-Projekte aus HTML, CSS, JavaScript und Grafiken. Die KI legt die Dateien an und ändert sie, man schreibt selbst mit, und „Starten“ öffnet das Ergebnis im Browser. Details in [docs/funktionen.md](docs/funktionen.md#codebakery).
 - **Terminal und Agenten**: `llmd` steuert die App aus dem Terminal, `llmd mcp` macht sie für MCP-Clients wie Claude Code erreichbar, und der Blitz im Eingabefeld gibt dem Chat Werkzeuge für alle Studios. Regeln im Code verhindern, dass ein gelesener Text private Daten nach außen bringt. Siehe [Action-Schicht](docs/actions.md).
 - **Neu-Menü**: Das Stift-Symbol öffnet ein Menü mit „Neuer Chat“ und allen Applikationen (Writer, Citation, Presenter, Stories).
 - **Power-Zugriff** (Blitz in der Titelleiste, ⌥⌘J): Das rechte Panel zeigt kompakte Versionen von Chats, Writer, Presenter, Citation und Stories Studio. Durchsuchen, Text in beide Richtungen ziehen, Zitate und Story-Elemente direkt anlegen, Änderungen rückgängig machen. Details in [docs/funktionen.md](docs/funktionen.md#power-zugriff).

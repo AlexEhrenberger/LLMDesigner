@@ -13,7 +13,7 @@ extension LLMDClient: MCPBackend {
 }
 
 enum MCPProfile {
-    static let names = ["core", "writer", "presenter", "citation", "stories", "notes", "projects", "data", "research", "learning", "finance", "calendar", "contacts", "podcast", "chat", "agents", "full"]
+    static let names = ["core", "writer", "presenter", "citation", "stories", "notes", "projects", "data", "research", "bakery", "learning", "finance", "calendar", "contacts", "podcast", "chat", "agents", "full"]
 
     /// Whether an action belongs to a profile. Private groups never do: the app refuses them on this channel anyway,
     /// and a tool that can only fail just costs a small model context.
@@ -44,7 +44,7 @@ final class MCPAdapter {
     /// A tool list changes only with a new app version.
     static let toolListTTL = 300_000
     static let instructions = """
-    LLM Designer: Dokumente, Präsentationen, Quellen, Romanwelten, Notes (ToDo-Listen), Projekte (Seite und Aufgaben-Board), Podcasts und Chats mit dem lokalen Modell. \
+    LLM Designer: Dokumente, Präsentationen, Quellen, Romanwelten, Notes (ToDo-Listen), Projekte (Seite und Aufgaben-Board), Podcasts, CodeBakerys (kleine Web-Projekte) und Chats mit dem lokalen Modell. \
     Lesen liefert eine version; Schreiben nimmt sie als ifVersion, damit nichts überschrieben wird. \
     Heikles fragt die App den Menschen, und private Daten sind über diesen Weg gesperrt. \
     Folien-Actions melden in fit, ob der Text auf die Folie passt; bei fits false kürzen oder splitOverflow setzen. \

@@ -45,7 +45,7 @@ extension WriterTextView {
     func formatCode() {
         guard let storage = textStorage, let run = codeRunAtCaret else { return }
         guard let language = WriterStyler.language(of: run, in: storage).language else {
-            onNotice?("Für diesen Code ist keine Sprache gewählt. Python, SQL, HTML und Markdown lassen sich formatieren.")
+            onNotice?("Für diesen Code ist keine Sprache gewählt. Python, SQL, HTML, CSS, JavaScript und Markdown lassen sich formatieren.")
             return
         }
         var code = (storage.string as NSString).substring(with: run)

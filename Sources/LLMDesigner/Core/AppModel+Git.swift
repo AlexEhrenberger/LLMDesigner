@@ -330,6 +330,7 @@ extension AppModel {
         projects.saveAll()
         dataStudio.saveAll()
         research.saveAll()
+        bakeries.saveAll()
         learning.saveAll()
         finance.saveAll()
         calendars.saveAll()
@@ -349,6 +350,7 @@ extension AppModel {
         ids.formUnion(dataStudio.blocks.pendingSaveIDs)
         ids.formUnion(dataStudio.templates.pendingSaveIDs)
         ids.formUnion(research.records.pendingSaveIDs)
+        ids.formUnion(bakeries.pendingSaveIDs)
         ids.formUnion(learning.courses.pendingSaveIDs)
         ids.formUnion(agents.tasks.pendingSaveIDs)
         ids.formUnion(calendars.pendingSaveIDs)
@@ -368,6 +370,7 @@ extension AppModel {
             dataStudio.blocks.discardPendingSave(id)
             dataStudio.templates.discardPendingSave(id)
             research.records.discardPendingSave(id)
+            bakeries.discardPendingSave(id)
             learning.courses.discardPendingSave(id)
             agents.tasks.discardPendingSave(id)
             calendars.discardPendingSave(id)
@@ -401,7 +404,7 @@ extension LibraryGit {
         let id = id.uuidString
         return ["Documents/\(id).md", "Zitate/Quellen/\(id).json", "Geschichten/\(id).json", "Notizen/\(id).json",
                 "Projekte/\(id).json", "Podcasts/\(id)/podcast.json", "Daten/\(id).json", "Vorlagen/\(id)/vorlage.json",
-                "Recherchen/\(id)/recherche.json", "Lernen/\(id)/kurs.json", "AgentSteps/Aufgaben/\(id).json"]
+                "Recherchen/\(id)/recherche.json", "CodeBakery/\(id)/bakery.json", "Lernen/\(id)/kurs.json", "AgentSteps/Aufgaben/\(id).json"]
     }
 
     /// The item of a record (document, note, world …) by its id, as it is on disk now.

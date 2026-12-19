@@ -44,6 +44,7 @@ extension AppModel {
         if podcastStudioOpen { return RecentItem.Key(kind: .podcast, id: selectedPodcastID) }
         if dataStudioOpen { return RecentItem.Key(kind: .data) }
         if researchStudioOpen { return RecentItem.Key(kind: .research, id: selectedResearchID) }
+        if bakeryStudioOpen { return RecentItem.Key(kind: .bakery, id: selectedBakeryID) }
         if learningStudioOpen { return RecentItem.Key(kind: .learning, id: learning.currentSpaceID) }
         if financeStudioOpen { return RecentItem.Key(kind: .account, id: financeAccounts.currentID) }
         if calendarStudioOpen { return RecentItem.Key(kind: .calendar, id: openCalendarID) }
@@ -98,6 +99,7 @@ extension AppModel {
             switch item.kind {
             case .note: return overview("Alle Notes")
             case .research: return overview("Alle Recherchen")
+            case .bakery: return overview("Alle CodeBakerys")
             case .podcast: return overview("Alle Podcasts")
             case .world: return overview("Romanwelten")
             case .citation, .data, .git, .agents:
@@ -115,6 +117,8 @@ extension AppModel {
             return notes.note(id).map { HomeRecentEntry(item: item, title: $0.displayTitle, detail: "Note", symbol: application.symbol) }
         case .research:
             return research.research(id).map { HomeRecentEntry(item: item, title: $0.displayTitle, detail: "Recherche", symbol: application.symbol) }
+        case .bakery:
+            return bakeries.bakery(id).map { HomeRecentEntry(item: item, title: $0.displayTitle, detail: "CodeBakery", symbol: application.symbol) }
         case .podcast:
             return podcasts.podcast(id).map { HomeRecentEntry(item: item, title: $0.displayTitle, detail: "Podcast", symbol: application.symbol) }
         case .project:
@@ -147,6 +151,7 @@ extension AppModel {
         case .document: if let id { selectDocument(id) }
         case .note: openNotesStudio(showing: id, overview: id == nil)
         case .research: openResearchStudio(showing: id, overview: id == nil)
+        case .bakery: openBakeryStudio(showing: id, overview: id == nil)
         case .podcast: openPodcastStudio(showing: id)
         case .project: if let id { openProject(id) }
         case .world: if let id { selectStoryWorld(id) } else { openStoriesStudio() }

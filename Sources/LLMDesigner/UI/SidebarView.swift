@@ -143,6 +143,8 @@ private struct ChatList: View {
     @State private var pendingPodcastDelete: Podcast?
     @State private var pendingNoteDelete: Note?
     @State private var pendingResearchDelete: Research?
+    @State private var pendingBakeryDelete: CodeBakery?
+    @State private var bakeryFileRequest: BakeryFileRequest?
     @State private var pendingFolderDelete: Folder?
     @State private var pendingProjectDelete: Project?
     @State private var pendingCollectionDelete: CollectionDeletion?
@@ -269,6 +271,13 @@ private struct ChatList: View {
         } message: { item in
             Text("„\(item.displayTitle)“ wird angehalten und kommt mit Quellen und Bericht in den Papierkorb; ⌘Z holt sie zurück.")
         }
+        .alert("CodeBakery löschen?", isPresented: isPresent($pendingBakeryDelete), presenting: pendingBakeryDelete) { item in
+            Button("Löschen", role: .destructive) { app.deleteBakery(item.id, undo: undoManager) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { item in
+            Text("„\(item.displayTitle)“ kommt mit allen Dateien in den Papierkorb; ⌘Z holt sie zurück.")
+        }
+        .bakeryFileDialogs($bakeryFileRequest)
         .alert("Podcast löschen?", isPresented: isPresent($pendingPodcastDelete), presenting: pendingPodcastDelete) { podcast in
             Button("Löschen", role: .destructive) { app.deletePodcast(podcast.id, undo: undoManager) }
             Button("Abbrechen", role: .cancel) {}
@@ -289,6 +298,7 @@ private struct ChatList: View {
             let podcasts = app.podcasts.podcasts.filter { $0.folderID == folder.id }.count
             let notes = app.notes.notes.filter { $0.folderID == folder.id }.count
             let researches = app.research.records.records.filter { $0.folderID == folder.id }.count
+            let bakeries = app.bakeries.records.records.filter { $0.folderID == folder.id }.count
             let subfolders = app.subfolders(of: folder.id).count
             let parts = [
                 chats > 0 ? "\(chats) \(chats == 1 ? "Chat" : "Chats")" : nil,
@@ -296,6 +306,7 @@ private struct ChatList: View {
                 podcasts > 0 ? "\(podcasts) \(podcasts == 1 ? "Podcast" : "Podcasts")" : nil,
                 notes > 0 ? "\(notes) \(notes == 1 ? "Note" : "Notes")" : nil,
                 researches > 0 ? "\(researches) \(researches == 1 ? "Recherche" : "Recherchen")" : nil,
+                bakeries > 0 ? "\(bakeries) \(bakeries == 1 ? "CodeBakery" : "CodeBakerys")" : nil,
                 subfolders > 0 ? "\(subfolders) \(subfolders == 1 ? "Unterordner" : "Unterordner")" : nil,
             ].compactMap { $0 }
             let kept = folder.parentID != nil ? "Behaltenes kommt in den übergeordneten Ordner." : "Behaltenes erscheint wieder in der Liste, Unterordner werden zu Ordnern."
@@ -373,6 +384,7 @@ private struct ChatList: View {
         case .podcast(let podcast): row(for: podcast, in: folder, indent: indent ?? self.indent(in: folder))
         case .note(let note): row(for: note, in: folder, indent: indent ?? self.indent(in: folder))
         case .research(let item): row(for: item, in: folder, indent: indent ?? self.indent(in: folder))
+        case .bakery(let item): bakeryRows(for: item, in: folder, indent: indent ?? self.indent(in: folder))
         }
     }
 
@@ -458,6 +470,73 @@ private struct ChatList: View {
                 Button("Löschen", systemImage: "trash", role: .destructive) { pendingResearchDelete = item }
             }
         )
+    }
+
+    /// A container like a package: it opens in CodeBakery, and the arrow unfolds its files.
+    private func bakeryRows(for item: CodeBakery, in folder: Folder?, indent: CGFloat) -> some View {
+        let isExpanded = app.bakeries.expanded.contains(item.id)
+        let isOpen = app.bakeryStudioOpen && app.selectedBakeryID == item.id
+        return VStack(alignment: .leading, spacing: 1) {
+            SidebarRow(
+                id: item.id,
+                title: item.displayTitle,
+                // Unfolded, the file's line is the marked one.
+                isSelected: isOpen && (!isExpanded || app.shownBakeryFile(item.id) == nil),
+                indent: indent,
+                dragPayload: SidebarDrag.payload(SidebarDrag.chat, item.id),
+                onSelect: {
+                    if isOpen { toggle(item.id, isExpanded) } else { app.selectBakery(item.id) }
+                },
+                onRename: { app.renameBakery(item.id, to: $0) },
+                leading: {
+                    HStack(spacing: 2) {
+                        Button { toggle(item.id, isExpanded) } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Theme.textTertiary)
+                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                                .frame(width: 13, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isExpanded ? "Dateien einklappen" : "Dateien ausklappen")
+                        Image(systemName: isExpanded ? "shippingbox" : "shippingbox.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(folder?.color?.color ?? Theme.accent.opacity(0.85))
+                            .frame(width: 18)
+                            .help("CodeBakery · Web-Projekt")
+                    }
+                },
+                trailing: {
+                    if app.bakeries.work[item.id] != nil { ProgressView().controlSize(.mini) }
+                },
+                menu: {
+                    Button("Im Browser starten", systemImage: "play.fill") { app.playBakery(item.id) }
+                        .disabled(app.bakeryPage(item.id) == nil)
+                    Menu("Hinzufügen", systemImage: "plus") { BakeryAddMenu(bakeryID: item.id) }
+                    Button("Dateien formatieren", systemImage: "text.alignleft") { app.formatBakery(item.id) }
+                    Button("Im Finder zeigen", systemImage: "magnifyingglass") {
+                        app.bakeries.saveFiles(of: item.id)
+                        NSWorkspace.shared.activateFileViewerSelecting([app.bakeries.projectURL(item.id)])
+                    }
+                    Divider()
+                    Button("Umbenennen", systemImage: "pencil") { app.renamingID = item.id }
+                    MoveToFolderMenu(
+                        folders: app.chatFolders,
+                        current: item.folderID,
+                        onMove: { app.moveBakery(item.id, to: $0) },
+                        onNewFolder: { app.moveBakeryToNewFolder(item.id) }
+                    )
+                    Divider()
+                    Button("Löschen", systemImage: "trash", role: .destructive) { pendingBakeryDelete = item }
+                }
+            )
+            if isExpanded { BakerySidebarFiles(bakeryID: item.id, indent: indent, request: $bakeryFileRequest) }
+        }
+    }
+
+    private func toggle(_ bakery: UUID, _ isExpanded: Bool) {
+        withAnimation(.snappy(duration: 0.2)) { app.setBakeryExpanded(bakery, !isExpanded) }
     }
 
     private func row(for podcast: Podcast, in folder: Folder?, indent: CGFloat) -> some View {

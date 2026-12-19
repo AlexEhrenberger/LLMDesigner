@@ -212,6 +212,7 @@ enum QuickBarTools {
         ("stories.core", ["roman", "figur", "szene", "geschichte", "story", "stories", "kapitel", "akt ", "erzähl", "welt"]),
         ("data.core", ["datenblock", "platzhalter", "vorlage", "brief", "lebenslauf", "masterfolie", "anschrift", "adresse", "absender", "data studio"]),
         ("research.core", ["recherch", "deep research", "forschungsauftrag", "bericht", "report", "rechercherista"]),
+        ("bakery.core", ["codebakery", "bakery", "webseite", "website", "web-app", "webapp", "web-projekt", "html", "css", "javascript", "landingpage"]),
         ("learning.core", ["lern", "karteikart", "karteikarte", "kurs", "disziplin", "abfrag", "prüfung", "klausur", "wiederhol", "anki"]),
         ("finance.core", ["kontostand", "girokonto", "finanz", "buchung", "ausgaben", "einnahmen", "fixkosten", "sparziel", "sparen", "budget", "kontoauszug", "überweis", "geld", "financestudio"]),
         ("calendar.core", ["termin", "kalender", "verabred", "besprechung", "meeting", "wann habe ich zeit", "freie zeit", "zeit für", "feiertag", "urlaub"]),

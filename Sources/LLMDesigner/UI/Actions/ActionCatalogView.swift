@@ -99,6 +99,7 @@ struct ActionCatalogView: View {
         case "podcast": "PodcastStudio"
         case "data": "Data Studio"
         case "research": "Rechercherista"
+        case "bakery": "CodeBakery"
         case "learning": "Learning Studio"
         case "finance": "FinanceStudio"
         case "calendar": "Kalender"
@@ -129,6 +130,7 @@ struct ActionCatalogView: View {
         case "podcast": StudioApplication.podcast.symbol
         case "data": StudioApplication.data.symbol
         case "research": StudioApplication.research.symbol
+        case "bakery": StudioApplication.bakery.symbol
         case "learning": StudioApplication.learning.symbol
         case "finance": StudioApplication.finance.symbol
         case "calendar": StudioApplication.calendar.symbol

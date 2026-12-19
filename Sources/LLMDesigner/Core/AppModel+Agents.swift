@@ -1018,6 +1018,7 @@ extension AppModel {
         case "notes": openNotesStudio()
         case "projects": if projects.project(id) != nil { openProjectID = id }
         case "research": openResearchStudio(new: false)
+        case "bakery": openBakeryStudio(showing: id)
         case "learning": openLearningStudio()
         case "finance": openFinanceStudio()
         case "calendar": openCalendarStudio(calendar: id)

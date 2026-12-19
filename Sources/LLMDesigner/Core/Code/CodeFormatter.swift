@@ -1,14 +1,18 @@
 import Foundation
 
 /// Tidies code for its language: Python's indentation and blank lines, SQL's keywords and line breaks, HTML's nesting
-/// (`HTMLFormatter`), Markdown's lists, tables and blank lines (`MarkdownFormatter`). Strings and comments are never
+/// (`HTMLFormatter`), CSS and JavaScript (`CSSFormatter`, `JavaScriptFormatter`), Markdown's lists, tables and blank lines (`MarkdownFormatter`). Strings and comments are never
 /// touched.
 enum CodeFormatter {
-    static func format(_ code: String, language: CodeLanguage) -> String {
-        switch language {
+    static func format(_ raw: String, language: CodeLanguage) -> String {
+        // The byte order mark some editors put at the head of a file is no code: it would stand on a line of its own.
+        let code = raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw
+        return switch language {
         case .python: python(code)
         case .sql: sql(code)
         case .html: HTMLFormatter.format(code)
+        case .css: CSSFormatter.format(code)
+        case .javascript: JavaScriptFormatter.format(code)
         case .markdown: MarkdownFormatter.format(code)
         }
     }
