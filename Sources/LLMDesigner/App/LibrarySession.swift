@@ -271,7 +271,7 @@ struct LibraryViewState {
     var document: UUID?
     var project: UUID?
     var bakeryID: UUID?
-    var citation, stories, notes, podcast, data, research, bakery, learning, finance, calendar, contacts: Bool
+    var citation, stories, notes, podcast, data, research, bakery, learning, finance, calendar, contacts, email: Bool
 
     init(_ app: AppModel) {
         chat = app.selectedChatID
@@ -289,6 +289,7 @@ struct LibraryViewState {
         finance = app.financeStudioOpen
         calendar = app.calendarStudioOpen
         contacts = app.contactsStudioOpen
+        email = app.emailStudioOpen
     }
 
     func restore(in app: AppModel) {
@@ -307,6 +308,7 @@ struct LibraryViewState {
         app.financeStudioOpen = finance
         app.calendarStudioOpen = calendar
         app.contactsStudioOpen = contacts
+        app.emailStudioOpen = email
     }
 }
 

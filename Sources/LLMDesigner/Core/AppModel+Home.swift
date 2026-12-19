@@ -49,6 +49,7 @@ extension AppModel {
         if financeStudioOpen { return RecentItem.Key(kind: .account, id: financeAccounts.currentID) }
         if calendarStudioOpen { return RecentItem.Key(kind: .calendar, id: openCalendarID) }
         if contactsStudioOpen { return RecentItem.Key(kind: .addressBook, id: openAddressBookID) }
+        if emailStudioOpen { return RecentItem.Key(kind: .email) }
         if gitStudioOpen { return RecentItem.Key(kind: .git) }
         if agentStepsOpen { return RecentItem.Key(kind: .agents) }
         if let id = selectedDocumentID { return RecentItem.Key(kind: .document, id: id) }
@@ -102,7 +103,7 @@ extension AppModel {
             case .bakery: return overview("Alle CodeBakerys")
             case .podcast: return overview("Alle Podcasts")
             case .world: return overview("Romanwelten")
-            case .citation, .data, .git, .agents:
+            case .citation, .data, .email, .git, .agents:
                 return HomeRecentEntry(item: item, title: application.title, detail: "Applikation", symbol: application.symbol)
             case .document, .project, .calendar, .addressBook, .learning, .account:
                 return nil
@@ -137,7 +138,7 @@ extension AppModel {
                 return HomeRecentEntry(item: item, title: name.isEmpty ? "Konto" : name, detail: account.bank.isEmpty ? "Konto" : "Konto · \(account.bank)",
                                        symbol: application.symbol, isLocked: financeLocked)
             }
-        case .citation, .data, .git, .agents:
+        case .citation, .data, .email, .git, .agents:
             return HomeRecentEntry(item: item, title: application.title, detail: "Applikation", symbol: application.symbol)
         }
     }
@@ -161,6 +162,7 @@ extension AppModel {
         case .account: openFinanceStudio(account: id)
         case .citation: openCitationStudio()
         case .data: openDataStudio()
+        case .email: openEmailStudio()
         case .git: openGitStudio()
         case .agents: openAgentSteps()
         }

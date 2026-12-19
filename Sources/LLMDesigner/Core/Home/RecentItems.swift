@@ -19,6 +19,7 @@ struct RecentItem: Hashable, Sendable {
         case account = "konto"
         case citation
         case data
+        case email
         case git
         case agents = "agenten"
 
@@ -38,6 +39,7 @@ struct RecentItem: Hashable, Sendable {
             case .account: .finance
             case .citation: .citation
             case .data: .data
+            case .email: .email
             case .git: .git
             case .agents: .agents
             }
@@ -46,7 +48,7 @@ struct RecentItem: Hashable, Sendable {
         /// Kinds that hold items: opened without one, they showed their overview.
         var hasItems: Bool {
             switch self {
-            case .citation, .data, .git, .agents: false
+            case .citation, .data, .email, .git, .agents: false
             default: true
             }
         }

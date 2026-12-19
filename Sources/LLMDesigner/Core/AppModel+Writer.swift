@@ -35,6 +35,7 @@ extension AppModel {
         if financeStudioOpen { return .finance }
         if calendarStudioOpen { return .calendar }
         if contactsStudioOpen { return .contacts }
+        if emailStudioOpen { return .email }
         if gitStudioOpen { return .git }
         if agentStepsOpen { return .agents }
         guard let document = selectedDocument else { return nil }
@@ -86,6 +87,7 @@ extension AppModel {
         case .finance: openFinanceStudio()
         case .calendar: openCalendarStudio()
         case .contacts: openContactsStudio()
+        case .email: openEmailStudio()
         case .git: openGitStudio()
         case .agents: openAgentSteps()
         }
@@ -145,6 +147,7 @@ extension AppModel {
         if financeStudioOpen { closeFinanceStudio() }
         if calendarStudioOpen { closeCalendarStudio() }
         if contactsStudioOpen { closeContactsStudio() }
+        if emailStudioOpen { closeEmailStudio() }
         if gitStudioOpen { gitStudioOpen = false }
         if agentStepsOpen { agentStepsOpen = false }
         guard let id = selectedDocumentID else { return }

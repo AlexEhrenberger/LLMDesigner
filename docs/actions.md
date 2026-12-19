@@ -89,7 +89,7 @@ flowchart TB
 - **Web-Ansichten:** laden nichts aus dem Netz (`WKContentRuleList`). Folien-Designs sind reines CSS: ihre Seiten führen kein JavaScript aus, und „</“ im CSS kann den `<style>`-Block nicht schließen.
 - **LaTeX:** Formeln, die Dateien lesen oder Befehle zusammenbauen könnten, werden als Code gesetzt (`LaTeXSafety`).
 - **Anhänge:** Ein Chat mit angehängtem Dokument gilt als fremd und sensibel zugleich (A und B): Inhalt von Dritten, Datei der Person. Websuche und Seitenaufrufe fragen dann wie bei Persona-Dateien, Actions mit Wirkung nach außen ebenso. `chat.document.read` ist über MCP gesperrt.
-- **Immer mit Rückfrage außerhalb der Oberfläche:** Mikrofon, Bildschirmfoto, Vollbild und Vortrag mit Stimme, Modellserver umstellen, Bibliothek wechseln, Anhang in einem anderen Programm öffnen. Über Chat, MCP und Agenten auch jede Datei, deren Pfad der Aufrufer nennt (`ActionChannel.asksBeforeReadingFiles`): Bilder, Dokumente, PDFs, Videos, Skills, Persona-Dateien und CSV-Exporte der Bank kommen erst nach dem Ja in die Bibliothek oder vor das Modell, auch wenn die Aufgabe eines Agenten sonst „Änderungen erlauben“ hat.
+- **Immer mit Rückfrage außerhalb der Oberfläche:** Mikrofon, Bildschirmfoto, Vollbild und Vortrag mit Stimme, Modellserver umstellen, Bibliothek wechseln, Anhang in einem anderen Programm öffnen, eine Mail senden oder beantworten. Über Chat, MCP und Agenten auch jede Datei, deren Pfad der Aufrufer nennt (`ActionChannel.asksBeforeReadingFiles`): Bilder, Dokumente, PDFs, Videos, Skills, Persona-Dateien und CSV-Exporte der Bank kommen erst nach dem Ja in die Bibliothek oder vor das Modell, auch wenn die Aufgabe eines Agenten sonst „Änderungen erlauben“ hat.
 - **Agenten (AgentSteps):** Kanal „Agent“, Standard lesen erlaubt, schreiben und destruktiv fragen; jede Aufgabe stellt ein, wie viel sie ohne Rückfrage darf („Änderungen erlauben“ als Vorgabe). Fragen halten nur ihren Lauf an.
 - **Protokoll:** Fenster → „Aktivität von Terminal und Agenten“ zeigt Zeit, Kanal, Lauf, Action, A/B, Entscheidung und Ergebnis, aber keine Inhalte.
 - **Katalog:** Fenster → „Action-Katalog für Agenten“ zeigt alle Actions mit Parametern, Art, A/B, Wirkung und Aufruf.
@@ -187,6 +187,23 @@ llmd bakery image add --bakery "Memory Spiel" --path ~/Desktop/logo.png
 llmd bakery format --bakery "Memory Spiel"
 ```
 
+## E-Mail
+
+Das Postfach mit Konten bei Gmail, Apple Mail (dem Programm), Outlook/Exchange und iCloud-Mail: Mails abholen, lesen, abhaken, Entwürfe schreiben. Empfangene Mails sind **fremd und privat** (A und B): `email.mails.list` und `email.mail.read` sind über MCP gesperrt und fragen außerhalb der Oberfläche jedes Mal. `email.fetch` liefert nur Anzahl und IDs.
+
+**Senden fragt immer** (`email.send`, `email.reply`, `email.draft.send`): auf jedem Kanal, auch in der Oberfläche, auch wenn Stufe, Chat oder Aufgabe alles erlauben. Keine Einstellung schaltet das ab. Der Dialog zeigt die ganze Mail, und die Zustimmung gilt nur für genau diese Mail (`EmailSendGate`). Ohne Rückfrage sendet allein der Knopf „Senden“ im Editor des Postfachs, den die Person drückt. Agenten schreiben besser einen Entwurf (`email.draft.create`), der im Postfach wartet.
+
+App-Passwörter und Microsoft-Tokens gibt nur die Person in der App ein (`email.account.signIn` öffnet den Dialog). Sie liegen im Schlüsselbund und erscheinen nie in einem Ergebnis. Solange CometAPI die Quelle ist, ist das Modul für das Modell gesperrt wie das FinanceStudio. Katalog: [E-Mail-Actions](plan/EMail-Actions.md).
+
+```bash
+llmd email account add --address mara@icloud.com --sender-name "Mara Beispiel"
+llmd email account sign-in --account mara@icloud.com
+llmd email fetch
+llmd email mails list --status offen
+llmd email draft create --answers 1A2B… --text "Danke, passt!"
+llmd email studio open --folder entwuerfe
+```
+
 ## Git
 
 Ist Git für die Bibliothek eingeschaltet (Power-Zugriff → Git oder `llmd git enable`), nennen alle Git-Actions Dinge mit Titel statt Pfad. `git.commit` nimmt alles oder nur die genannten Dinge, `git.restore` committet vorher den jetzigen Stand. `git.push` wirkt nach außen und fragt deshalb immer nach; den Remote setzt nur die Oberfläche, nie ein Agent. Git läuft ohne Hooks und prüft die Konfiguration der Bibliothek, bevor es etwas tut. Konzept: [Git-Modul](plan/Git-Modul.md).
@@ -263,7 +280,7 @@ claude mcp add llmd -- "/Pfad/LLM Designer.app/Contents/Helpers/llmd" mcp --prof
 | Profil | Inhalt |
 |---|---|
 | `core` | der kleine Satz zum Lesen, Schreiben, Präsentieren, Zitieren und Fragen |
-| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `calendar`, `contacts`, `bakery`, `chat`, `agents` | ein Studio (bei `finance`, `calendar` und `contacts` nur, was keine privaten Daten liest) |
+| `writer`, `presenter`, `citation`, `stories`, `notes`, `projects`, `podcast`, `data`, `research`, `learning`, `finance`, `calendar`, `contacts`, `email`, `bakery`, `chat`, `agents` | ein Studio (bei `finance`, `calendar`, `contacts` und `email` nur, was keine privaten Daten liest) |
 | `full` | alles außer privaten Daten |
 
 Jedes Profil hat zusätzlich `llmd_search_actions` und `llmd_run_action`, damit kleine Modelle nicht alle Tools laden müssen. Dazu kommen Resources (`llmd://writer/doc/{id}`, `llmd://presenter/deck/{id}`, `llmd://citation/source/{key}`, `llmd://stories/world/{id}`, `llmd://notes/note/{id}`, `llmd://projects/project/{id}`, `llmd://podcast/podcast/{id}`), Prompts aus Skills und `subscriptions/listen`.
@@ -272,7 +289,7 @@ Der Kanal gilt immer als fremd. `memory.*` und `persona.files.*` sind gesperrt, 
 
 ## Werkzeuge im Chat
 
-Der Blitz im Eingabefeld schaltet Gruppen zu (Writer, Presenter, Citation, Stories, Notes, PodcastStudio, Kalender, Adressbuch, andere Chats, Gedächtnis) und stellt ein, wie viel ohne Rückfrage geht. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
+Der Blitz im Eingabefeld schaltet Gruppen zu (Writer, Presenter, Citation, Stories, Notes, PodcastStudio, Kalender, Adressbuch, E-Mail, andere Chats, Gedächtnis) und stellt ein, wie viel ohne Rückfrage geht. Jede Gruppe enthält nur den Minimalsatz, weil ihre Schemas bei jeder Frage den Kontext belegen. Über `llmd` und die MCP-Profile der Studios sind alle Actions erreichbar. Jeder Schritt erscheint in der Antwort, und der Pfeil unter der Antwort nimmt alle ihre Änderungen zurück, solange die App läuft.
 
 Fremde Ergebnisse kommen in einem Rahmen mit zufälliger Kennung zum Modell. Das hilft dem Modell, schützt aber nicht: Geschützt wird durch die Registry. Ein Chat kann sich keine Nachrichten schicken und seine eigenen Freigaben nicht ändern.
 

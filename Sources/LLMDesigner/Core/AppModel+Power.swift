@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The applications the power access reaches from the right-hand panel.
 enum PowerModule: String, CaseIterable, Identifiable {
-    case chats, writer, presenter, citation, stories, notes, projects, podcasts, data, research, learning, finance, calendar, contacts, skills, personas, git
+    case chats, writer, presenter, citation, stories, notes, projects, podcasts, data, research, learning, finance, calendar, contacts, email, skills, personas, git
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum PowerModule: String, CaseIterable, Identifiable {
         case .finance: "Finanzen"
         case .calendar: "Kalender"
         case .contacts: "Kontakte"
+        case .email: "E-Mail"
         case .skills: "Skills"
         case .personas: "Personas"
         case .git: "Git"
@@ -44,6 +45,7 @@ enum PowerModule: String, CaseIterable, Identifiable {
         case .finance: StudioApplication.finance.symbol
         case .calendar: StudioApplication.calendar.symbol
         case .contacts: StudioApplication.contacts.symbol
+        case .email: StudioApplication.email.symbol
         case .skills: Skill.defaultSymbol
         case .personas: Persona.symbol
         case .git: "arrow.triangle.branch"
@@ -83,6 +85,7 @@ final class PowerAccess {
     var courseID: UUID?
     var podcastID: UUID?
     var contactID: UUID?
+    var emailID: UUID?
     var skillID: Skill.ID?
     var personaID: Persona.ID?
     var storyKind: StoryElementKind = .figure
@@ -111,6 +114,7 @@ final class PowerAccess {
         case .learning: courseID != nil
         case .finance, .calendar: false
         case .contacts: contactID != nil
+        case .email: emailID != nil
         case .skills: skillID != nil
         case .personas: personaID != nil
         case .git: false
@@ -132,6 +136,7 @@ final class PowerAccess {
         case .learning: courseID = nil
         case .finance, .calendar: break
         case .contacts: contactID = nil
+        case .email: emailID = nil
         case .skills: skillID = nil
         case .personas: personaID = nil
         case .git: break

@@ -58,6 +58,11 @@ struct RootView: View {
             DeckFromDocumentSheet(request: request)
                 .environment(app)
         }
+        // email.account.signIn from the terminal, a chat or an agent: only the person types the secret here.
+        .sheet(item: Binding(get: { app.email.signInRequest.map(EmailSheetTarget.init) }, set: { app.email.signInRequest = $0?.id })) { target in
+            EmailSignInSheet(accountID: target.id)
+                .environment(app)
+        }
         .alert("PDF-Export fehlgeschlagen", isPresented: exportErrorBinding) {
             Button("OK") {}
         } message: {
@@ -117,6 +122,9 @@ struct RootView: View {
                         ContactsStudioScreen()
                             .id(app.openAddressBookID)
                             .transition(.opacity)
+                    } else if app.emailStudioOpen {
+                        EmailStudioScreen()
+                            .transition(.opacity)
                     } else if app.gitStudioOpen {
                         GitStudioScreen()
                             .transition(.opacity)
@@ -159,6 +167,7 @@ struct RootView: View {
             .animation(.easeInOut(duration: 0.25), value: app.financeStudioOpen)
             .animation(.easeInOut(duration: 0.25), value: app.calendarStudioOpen)
             .animation(.easeInOut(duration: 0.25), value: app.contactsStudioOpen)
+            .animation(.easeInOut(duration: 0.25), value: app.emailStudioOpen)
             .animation(.easeInOut(duration: 0.25), value: app.gitStudioOpen)
             .animation(.easeInOut(duration: 0.25), value: app.agentStepsOpen)
             if showsChatPower, app.isPanelDocked {
@@ -202,7 +211,7 @@ struct RootView: View {
 
     /// The power access stands beside the chat even when the chat has no contents yet, and beside the studios whose
     /// pages have no right-hand panel of their own: Stories, Notes, project pages, PodcastStudio, Data Studio,
-    /// Rechercherista, CodeBakery, Learning Studio, FinanceStudio, the calendar and the address book, and beside Skills and Personas. Writer and Presenter put it into their own panel.
+    /// Rechercherista, CodeBakery, Learning Studio, FinanceStudio, the calendar, the address book and the inbox, and beside Skills and Personas. Writer and Presenter put it into their own panel.
     private var showsChatPower: Bool {
         guard app.isPanelShown, app.power.isOn else { return false }
         switch app.sidebarMode {
@@ -217,7 +226,7 @@ struct RootView: View {
     }
 
     private var openedKey: String {
-        "\(app.selectedChatID?.uuidString ?? "")|\(app.selectedDocumentID?.uuidString ?? "")|\(app.sidebarMode)|\(app.citationStudioOpen)|\(app.storiesStudioOpen)|\(app.notesStudioOpen)|\(app.openProjectID?.uuidString ?? "")|\(app.podcastStudioOpen)|\(app.selectedPodcastID?.uuidString ?? "")|\(app.dataStudioOpen)|\(app.researchStudioOpen)|\(app.bakeryStudioOpen)|\(app.selectedBakeryID?.uuidString ?? "")|\(app.learningStudioOpen)|\(app.financeStudioOpen)|\(app.calendarStudioOpen)|\(app.openCalendarID?.uuidString ?? "")|\(app.contactsStudioOpen)|\(app.openAddressBookID?.uuidString ?? "")|\(app.gitStudioOpen)|\(app.agentStepsOpen)"
+        "\(app.selectedChatID?.uuidString ?? "")|\(app.selectedDocumentID?.uuidString ?? "")|\(app.sidebarMode)|\(app.citationStudioOpen)|\(app.storiesStudioOpen)|\(app.notesStudioOpen)|\(app.openProjectID?.uuidString ?? "")|\(app.podcastStudioOpen)|\(app.selectedPodcastID?.uuidString ?? "")|\(app.dataStudioOpen)|\(app.researchStudioOpen)|\(app.bakeryStudioOpen)|\(app.selectedBakeryID?.uuidString ?? "")|\(app.learningStudioOpen)|\(app.financeStudioOpen)|\(app.calendarStudioOpen)|\(app.openCalendarID?.uuidString ?? "")|\(app.contactsStudioOpen)|\(app.openAddressBookID?.uuidString ?? "")|\(app.emailStudioOpen)|\(app.gitStudioOpen)|\(app.agentStepsOpen)"
     }
 
     /// The room the content needs before a sidebar may stand beside it: the studios have a sheet and a toolbar to show.

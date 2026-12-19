@@ -5,6 +5,20 @@ import WebKit
 /// document was opened. So network addresses are blocked for every page.
 @MainActor
 enum OfflineWebContent {
+    /// Which addresses a page may reach.
+    enum Reach: String {
+        /// None.
+        case offline
+        /// Pictures over https, nothing else: a mail whose pictures the person asked for.
+        case securePictures
+    }
+
+    static func rules(_ reach: Reach) -> String {
+        guard reach == .securePictures else { return rulesJSON }
+        let pictures = #"{"trigger": {"url-filter": "^https://", "resource-type": ["image"]}, "action": {"type": "ignore-previous-rules"}}"#
+        return rulesJSON.trimmingCharacters(in: .whitespacesAndNewlines).dropLast() + ", " + pictures + "]"
+    }
+
     static let rulesJSON = """
     [
       {"trigger": {"url-filter": "^https?://"}, "action": {"type": "block"}},
@@ -13,31 +27,31 @@ enum OfflineWebContent {
     ]
     """
 
-    private static var list: WKContentRuleList?
-    private static var waiting: [(WKContentRuleList?) -> Void] = []
-    private static var isCompiling = false
+    private static var lists: [Reach: WKContentRuleList] = [:]
+    /// Who waits for rules that are being compiled; an entry, even an empty one, means they are.
+    private static var waiting: [Reach: [(WKContentRuleList?) -> Void]] = [:]
 
     /// Calls back with the compiled rules, compiling them once. The store is a temporary folder: the rules are made
     /// from this text in a moment, and nothing of the app belongs in `~/Library/WebKit`.
-    static func whenReady(_ body: @escaping (WKContentRuleList?) -> Void) {
-        if let list { return body(list) }
-        waiting.append(body)
-        guard !isCompiling else { return }
-        isCompiling = true
+    static func whenReady(_ reach: Reach = .offline, _ body: @escaping (WKContentRuleList?) -> Void) {
+        if let list = lists[reach] { return body(list) }
+        guard waiting[reach] == nil else {
+            waiting[reach]?.append(body)
+            return
+        }
+        waiting[reach] = [body]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LLMDesigner-WebRules", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard let store = WKContentRuleListStore(url: folder) else { return finish(nil) }
-        store.compileContentRuleList(forIdentifier: "offline", encodedContentRuleList: rulesJSON) { compiled, error in
+        guard let store = WKContentRuleListStore(url: folder) else { return finish(reach, nil) }
+        store.compileContentRuleList(forIdentifier: reach.rawValue, encodedContentRuleList: rules(reach)) { compiled, error in
             if let error { print("LLMDesigner: Web-Regeln: \(error.localizedDescription)") }
-            MainActor.assumeIsolated { finish(compiled) }
+            MainActor.assumeIsolated { finish(reach, compiled) }
         }
     }
 
-    private static func finish(_ compiled: WKContentRuleList?) {
-        list = compiled
-        isCompiling = false
-        let callbacks = waiting
-        waiting = []
+    private static func finish(_ reach: Reach, _ compiled: WKContentRuleList?) {
+        lists[reach] = compiled
+        let callbacks = waiting.removeValue(forKey: reach) ?? []
         callbacks.forEach { $0(compiled) }
     }
 }

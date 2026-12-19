@@ -74,6 +74,13 @@ struct ActionPreflight: Sendable {
 /// No parameters.
 struct NoArgs: Decodable, Sendable {}
 
+/// The person's yes to one call, with the version of the content they said it to. Only the registry makes one, after a
+/// dialog or an agent's inbox was answered; an action that must never run without a yes asks for it.
+struct ActionConsent: Sendable {
+    let action: String
+    let version: String?
+}
+
 /// Everything an action may use.
 @MainActor
 struct ActionContext {
@@ -82,6 +89,8 @@ struct ActionContext {
     let run: RunState
     let undoGroup: UndoGroup
     let registry: ActionRegistry
+    /// Set when the person agreed to this very call; nil when it ran without a question.
+    var consent: ActionConsent?
 
     /// The editor's pending text in the model, so an action sees what the person sees.
     func flushEditor() {

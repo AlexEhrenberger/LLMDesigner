@@ -239,6 +239,7 @@ private struct ChatList: View {
                 case .account(let account): try? app.deleteFinanceAccount(account.id, undo: undoManager)
                 case .calendar(let book): app.deleteCalendar(book.id, undo: undoManager)
                 case .addressBook(let book): app.deleteAddressBook(book.id, undo: undoManager)
+                case .emailAccount(let account): app.removeEmailAccount(account.id)
                 }
             }
             Button("Abbrechen", role: .cancel) {}
@@ -257,6 +258,8 @@ private struct ChatList: View {
             case .addressBook(let book):
                 let count = book.contacts.count
                 Text("„\(book.displayName)“ kommt\(count == 0 ? "" : count == 1 ? " mit seinem Kontakt" : " mit allen \(count) Kontakten") in den Papierkorb; ⌘Z holt es zurück." + (count > 0 ? " Geburtstage daraus verschwinden aus dem Kalender." : ""))
+            case .emailAccount(let account):
+                Text("„\(account.displayName)“: \(EmailCenter.removalNote)")
             }
         }
         .alert("Note löschen?", isPresented: isPresent($pendingNoteDelete), presenting: pendingNoteDelete) { note in
@@ -1549,7 +1552,8 @@ private struct CollectionsSidebarSection: View {
         let accounts = app.financeAccounts.accounts.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.bank.localizedStandardContains(query) }
         let calendars = app.calendarList.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
         let addressBooks = app.addressBookList.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
-        let count = projects.count + studios.count + worlds.count + accounts.count + calendars.count + addressBooks.count
+        let mailAccounts = app.email.accountList.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) || $0.address.localizedStandardContains(query) }
+        let count = projects.count + studios.count + worlds.count + accounts.count + calendars.count + addressBooks.count + mailAccounts.count
         let collapsed = app.projectsSectionCollapsed && query.isEmpty
         if count > 0 || query.isEmpty {
             HStack(spacing: 6) {
@@ -1573,7 +1577,7 @@ private struct CollectionsSidebarSection: View {
                 .buttonStyle(.plain)
                 .help(collapsed ? "Collections zeigen" : "Collections einklappen")
                 Spacer(minLength: 0)
-                IconMenu(systemName: "plus", help: "Neues Projekt, Learning Studio, Romanwelt, Konto, Kalender oder Adressbuch", size: 11, frameSize: 20) {
+                IconMenu(systemName: "plus", help: "Neues Projekt, Learning Studio, Romanwelt, Konto, Kalender, Adressbuch oder Postfach", size: 11, frameSize: 20) {
                     Button("Neues Projekt", systemImage: Project.sidebarSymbol) {
                         app.searchText = ""
                         app.newProject()
@@ -1603,6 +1607,10 @@ private struct CollectionsSidebarSection: View {
                         let book = app.newAddressBook()
                         app.renamingID = book.id
                     }
+                    Button("E-Mail-Postfach", systemImage: StudioApplication.email.symbol) {
+                        app.searchText = ""
+                        app.openEmailStudio()
+                    }
                 }
             }
             .padding(.leading, 10)
@@ -1627,6 +1635,9 @@ private struct CollectionsSidebarSection: View {
                 }
                 ForEach(addressBooks) { book in
                     AddressBookSidebarRow(book: book) { onDelete(.addressBook(book)) }
+                }
+                ForEach(mailAccounts) { account in
+                    EmailAccountSidebarRow(account: account) { onDelete(.emailAccount(account)) }
                 }
                 if count == 0 && query.isEmpty {
                     Button {
@@ -1659,6 +1670,7 @@ enum CollectionDeletion: Identifiable {
     case account(FinanceAccountEntry)
     case calendar(CalendarBook)
     case addressBook(AddressBook)
+    case emailAccount(EmailAccount)
 
     var id: UUID {
         switch self {
@@ -1667,6 +1679,7 @@ enum CollectionDeletion: Identifiable {
         case .account(let account): account.id
         case .calendar(let book): book.id
         case .addressBook(let book): book.id
+        case .emailAccount(let account): account.id
         }
     }
 
@@ -1677,6 +1690,7 @@ enum CollectionDeletion: Identifiable {
         case .account: "Konto löschen?"
         case .calendar: "Kalender löschen?"
         case .addressBook: "Adressbuch löschen?"
+        case .emailAccount: "E-Mail-Konto entfernen?"
         }
     }
 }
@@ -1736,6 +1750,53 @@ private struct CalendarSidebarRow: View {
             }
         )
         .help("Kalender „\(book.displayName)“: \(book.events.count) \(book.events.count == 1 ? "Termin" : "Termine")")
+    }
+}
+
+/// One mail account: it opens in the inbox. The number is how many mails are unread.
+private struct EmailAccountSidebarRow: View {
+    @Environment(AppModel.self) private var app
+    let account: EmailAccount
+    let onDelete: () -> Void
+
+    var body: some View {
+        SidebarRow(
+            id: account.id,
+            title: account.displayName,
+            isSelected: app.emailStudioOpen && app.emailStudio.accountID == account.id,
+            indent: 0,
+            dragPayload: nil,
+            onSelect: { app.openEmailStudio(account: account.id) },
+            onRename: { name in app.email.update(account.id) { $0.name = name.trimmingCharacters(in: .whitespacesAndNewlines) } },
+            leading: {
+                Image(systemName: account.provider.symbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 18)
+                    .help("E-Mail-Konto")
+            },
+            trailing: {
+                if let unread = app.email.knownUnreadCount(account.id), unread > 0 {
+                    Text("\(unread)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                        .help("\(unread) ungelesen")
+                }
+            },
+            menu: {
+                Button("Öffnen", systemImage: "arrow.up.forward.app") { app.openEmailStudio(account: account.id) }
+                Button("Neue Mail", systemImage: "square.and.pencil") {
+                    app.openEmailStudio(account: account.id)
+                    app.composeEmail()
+                }
+                Button("Neue Mails abholen", systemImage: "arrow.clockwise") { Task { await app.fetchEmail(account: account.id) } }
+                Divider()
+                Button("Umbenennen", systemImage: "pencil") { app.renamingID = account.id }
+                Divider()
+                Button("Entfernen …", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+        )
+        .help("\(account.address) · \(account.provider.label)")
     }
 }
 

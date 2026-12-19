@@ -547,6 +547,10 @@ final class AppModel {
     var openAddressBookID: UUID? {
         didSet { settings.set(openAddressBookID?.uuidString, forKey: ContactsSettings.openKey) }
     }
+    /// The inbox takes the main area; what it shows, and a mail being written, is in `emailStudio` (see
+    /// AppModel+Email.swift).
+    var emailStudioOpen = false
+    let emailStudio = EmailStudioModel()
     /// The project shown in the main area (see AppModel+Projects.swift).
     var openProjectID: UUID?
     /// Its page or its board of tasks.
@@ -734,6 +738,8 @@ final class AppModel {
     @ObservationIgnored let calendars = RecordLibrary<CalendarBook>(store: RecordStore(directory: AppLibrary.current.folder("Kalender"), root: "kalender"))
     /// Adressbuch: address books with their contacts, one file each (see AppModel+Contacts.swift).
     @ObservationIgnored let addressBooks = RecordLibrary<AddressBook>(store: RecordStore(directory: AppLibrary.current.folder("Adressbuecher"), root: "adressbuch"))
+    /// E-Mail: accounts and their mails in `E-Mail/`, secrets in the keychain (see AppModel+Email.swift).
+    @ObservationIgnored let email = EmailCenter(folder: AppLibrary.current.url.appendingPathComponent("E-Mail", isDirectory: true))
     /// Learning Studio's automatic course creation from a PDF, lesson by lesson (see AppModel+CourseBuild.swift).
     @ObservationIgnored let courseBuild = CourseBuildCenter()
     /// Lesson tests: questions being written, answers being graded (see AppModel+LessonTest.swift).
@@ -883,6 +889,7 @@ final class AppModel {
         // Calendars and address books are collections of the sidebar; the calendar also shows the birthdays.
         calendars.loadIfNeeded()
         addressBooks.loadIfNeeded()
+        Task { await email.preload() }
         bindFinanceAccount()
         git.app = self
         git.start()
@@ -914,6 +921,8 @@ final class AppModel {
         finance.saveAll()
         calendars.saveAll()
         addressBooks.saveAll()
+        keepEmailComposer()
+        email.saveAll()
         podcastPlayer.stop()
         stopAllPodcasts()
         flushEdits()

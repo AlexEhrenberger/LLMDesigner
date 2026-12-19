@@ -43,6 +43,7 @@ final class ActionRegistry {
         registry.registerFinanceActions()
         registry.registerCalendarActions()
         registry.registerContactsActions()
+        registry.registerEmailActions()
         registry.registerPodcastActions()
         registry.registerChatActions()
         registry.registerGitActions()
@@ -159,7 +160,7 @@ final class ActionRegistry {
         let problems = descriptor.input.problems(with: args)
         guard problems.isEmpty else { throw RPCError.invalidParams(problems.joined(separator: " ")) }
 
-        let context = ActionContext(app: app, channel: state.channel, run: state, undoGroup: group, registry: self)
+        var context = ActionContext(app: app, channel: state.channel, run: state, undoGroup: group, registry: self)
         context.flushEditor()
 
         // FinanceStudio and everything that leads to it, while the model answers from outside this Mac. No setting,
@@ -195,7 +196,14 @@ final class ActionRegistry {
                                    security: security, kind: descriptor.kind),
                 level: level
             )
-            if let reason = preflight.needsConsent, decision == .allow { decision = .ask(reason: reason) }
+            if let reason = preflight.needsConsent {
+                switch decision {
+                case .allow: decision = .ask(reason: reason)
+                // The action's own reason first: the level alone would sound as if the question could be switched off.
+                case .ask(let other): decision = .ask(reason: "\(reason) \(other)")
+                case .deny: break
+                }
+            }
             logEntry.decision = decision.label
 
             switch decision {
@@ -221,6 +229,7 @@ final class ActionRegistry {
                                        data: .object(["version": .string(now ?? "")]))
                     }
                 }
+                context.consent = ActionConsent(action: id, version: preflight.version)
             }
 
             // It counts from here on, also if the action then fails half way through.

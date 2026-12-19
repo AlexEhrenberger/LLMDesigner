@@ -60,6 +60,7 @@ struct PowerPanel: View {
                 case .finance: PowerFinance()
                 case .calendar: PowerCalendar()
                 case .contacts: PowerContacts()
+                case .email: PowerEmail()
                 case .skills: PowerSkills()
                 case .personas: PowerPersonas()
                 case .git: PowerGit()
@@ -92,6 +93,7 @@ struct PowerPanel: View {
             case .research: return "In der Recherche suchen"
             case .learning: return "Karten suchen"
             case .contacts: return "Kontakte durchsuchen"
+            case .email: return "Mails durchsuchen"
             case .skills, .personas, .git, .finance, .calendar: return "Durchsuchen"
             case .presenter: return "In den Folien suchen"
             default: return "Im Text suchen"
@@ -112,6 +114,7 @@ struct PowerPanel: View {
         case .finance: return "Buchungen durchsuchen"
         case .calendar: return "Termine durchsuchen"
         case .contacts: return "Kontakte durchsuchen"
+        case .email: return "Mails durchsuchen"
         case .skills: return "Skills durchsuchen"
         case .personas: return "Personas durchsuchen"
         case .git: return "Änderungen filtern"

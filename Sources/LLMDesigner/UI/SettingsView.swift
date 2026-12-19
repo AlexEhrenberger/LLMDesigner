@@ -102,6 +102,7 @@ struct SettingsView: View {
             ActionSettings()
 
             ActivityLogSettings()
+            EmailSettingsSection()
 
             Section {
                 Picker("Papierformat", selection: $app.pdfPaperSize) {
